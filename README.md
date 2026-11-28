@@ -1,90 +1,62 @@
 # StreamBox TV
 
-An IPTV **player** for Android TV (also runs on phones, tablets and Fire TV), written in Kotlin with Media3/ExoPlayer.
-It contains no channels or content. You add the Xtream Codes login or M3U playlist URL from your own IPTV provider.
+An IPTV **player** for Android TV, Google TV, Fire TV, car head units and touch screens, written in Kotlin with Media3/ExoPlayer.
+It contains no channels or content and no built-in login: you add the Xtream Codes login or M3U playlist URL from your own IPTV provider.
+
+**Download (always the newest version):**
+https://github.com/mahmouddabash/streambox-tv/releases/latest/download/StreamBoxTV.apk
+
+Open the link in Downloader (or any browser) on the TV. Inside the app, updates install with **Install now**.
 
 ## Features
 
 | Area | What it does |
 |---|---|
-| Profiles | **Add from your phone by scanning a QR code** (phone and TV on the same Wi-Fi), multiple profiles, Xtream Codes API login or M3U URL (+ optional XMLTV EPG URL), account status / expiry / connections |
-| Live TV | Categories, channel list with logos, search, favourites, recently watched, in-list preview, full-screen zapping (▲▼ / CH±), auto-reconnect |
-| Programme info | Now/next in the player and on the home screen, per-channel schedule; Xtream short EPG or XMLTV (plain or .gz) for M3U |
-| Catch-up | Past programmes of archive channels play through the Xtream timeshift API |
-| Movies | Poster grid, search, favourites, details (plot, cast, rating), resume from where you stopped |
-| Series | Seasons and episodes, resume markers, auto-play next episode |
-| Picture | **Picture modes** (Enhanced, Vivid, Cinema, Sharp, Original): real-time GPU sharpening, contrast, colour and vibrance; plays the highest-quality stream variant from the start, optional "always highest" |
-| Player | HLS / MPEG-TS / DASH / MP4 / MKV, **auto-detects the real format** when a link sends something else (e.g. HLS behind a .ts/.mp4 link) and shows the server's message if it sends an error page, audio-track and subtitle selection, aspect ratio, playback speed, optional external player (VLC, MX…) |
-| Parental control | PIN; adult-named categories lock automatically, any category can be locked (hold OK on it) |
-| Home | Streaming-service style: animated splash, full-screen hero that follows the focused title (backdrop, rating, year, plot), rows for Continue watching (with progress), recently watched channels, new movies, new series, your series, favourites |
-| Look | Dark glass theme with violet → cyan accents, cinematic movie/series pages with backdrops, zoom-on-focus everywhere, rounded dialogs |
-| Startup | **Resumes where you left off**: reopens the last profile and the same screen (Live TV, Catch-up, Movies or Series), category and channel / title |
-| Settings | Stream format (.ts / .m3u8), open-last-profile toggle, time format, EPG time shift, refresh interval, player identity (User-Agent), clear cache |
-
-## Build
-
-1. Install **Android Studio** (Koala 2024.1 or newer; it bundles JDK 17).
-2. *File → Open* and pick this folder. Let Gradle sync (first sync downloads Gradle 8.7 and the libraries).
-3. *Build → Build App Bundle(s) / APK(s) → Build APK(s)*. The file lands in `app/build/outputs/apk/debug/app-debug.apk`.
-
-Command line alternative: `./gradlew assembleDebug` (needs JDK 17 and the Android SDK; set `sdk.dir` in `local.properties`).
-
-## Download a ready-made APK
-
-Every push builds the APK and publishes it as a GitHub Release. The newest build is always at:
-
-**https://github.com/mahmouddabash/streambox-tv/releases/latest/download/StreamBoxTV.apk**
-
-Open that link on the TV's browser (or the download bar of a sideload app) to get the APK directly — no unzipping.
-
-## Install on a TV
-
-- Enable *Developer options → USB/Network debugging* on the TV, then `adb connect <tv-ip>` and `adb install app-debug.apk`.
-- Or copy the APK to a USB stick / use the "Send files to TV" app and open it with a file manager.
+| Profiles | Add from the TV or **from your phone by QR code** (both show the same values), several profiles, Xtream Codes or M3U (+ XMLTV EPG), account status / expiry / connections, viewers with avatars, kids profiles with PIN and daily time limits |
+| First start | Choose **TV (remote)** or **Touch screen**; one APK for both |
+| Home | Hero with backdrop and plot at the top, rows load in stages: Continue watching, recent channels, new episodes, downloaded, Because you watched, trending, watch later, new this week, your series, favourites |
+| Live TV | Categories, logos, now/next, quality variants collapsed into one channel, number keys, last channel, multi-screen (2 / 4), pause live TV, catch-up, reminders, recording |
+| Movies & series | Details, cast (press an actor to see their films and series), trailers, film copies, collections, resume, next-episode countdown, **automatic intro detection** from two downloaded episodes |
+| Search | Channels, movies, series and actors at once; sound-alike matching across Arabic and Latin spelling; voice search |
+| Player | HLS / TS / DASH / MP4 / MKV with automatic format detection, quality and format failover, freeze watchdog, Stream Doctor, audio and subtitle choice, subtitle timing, picture modes, fit modes, match frame rate, even volume, stereo downmix for car audio, PiP, touch gestures |
+| Downloads | Films and single episodes or whole seasons, HLS downloads (parallel, AES-128, resume), speed limit, TV or USB storage (falls back to the TV if the drive is unplugged), delete many at once |
+| Network Center | Full check, speed test, **26 DNS choices** including "Best for my provider" (tests every DNS with a real login), custom DNS / DoH, mobile data limit |
+| Free VPN | Optional Cloudflare WARP tunnel for StreamBox only (when a provider blocks your home connection); 12 entry points, health colour on the shield (green / orange / red), off by default |
+| Look | Dark glass theme, colour themes, light mode, true black, text size, **screen zoom** (75–100 %), poster size, full Arabic (right-to-left) |
+| Settings | Grouped in sections with search; backup & restore to phone or USB |
+| Reliability | Crash, ANR and native-exit reports (About → Problem report, sent only if you choose), memory trimming for very large catalogues, automatic tests on every build |
 
 ## Remote control
 
 | Screen | Keys |
 |---|---|
-| Lists | OK = open. **Hold OK** = menu (favourite, guide, lock category, delete profile) |
-| Live TV list | First OK previews the channel, second OK goes full screen (can be turned off in Settings) |
-| Live player | ▲▼ or CH± change channel, OK shows info, ◀ ▶ or MENU open audio / subtitles / aspect ratio |
-| Movie player | OK shows the transport bar (seek, pause, gear icon), MENU opens options, Back hides the bar / exits |
+| Lists | OK = open. **Hold OK** = menu (favourite, guide, lock category, delete) |
+| Live player | ▲▼ or CH± change channel, digits jump to a number, OK shows info, MENU opens quick settings |
+| Movie player | OK shows the controls, MENU opens options, Back hides the bar / exits |
+
+Touch screens: tap to show the controls, swipe for seek / volume / brightness; the back arrow hides while a video plays.
+
+## Build
+
+- Android Gradle Plugin 8.10.1, Gradle 8.11.1, Kotlin 1.9.24, JDK 17, compileSdk / targetSdk 36.
+- `./gradlew assembleRelease` (or *Build → Build APK(s)* in Android Studio).
+- Unit tests: `./gradlew testReleaseUnitTest` (quality grouping, sound-alike search, subtitle timing, intro matching, TS index).
+
+## Releases
+
+Every push to `main` runs the unit tests and lint, builds the optimized APK and publishes it as release `v1.0.<run>` with a `.sha256` file.
+Releases are signed with a private key stored in the repository secret `SB_SIGNING`; the `streambox.keystore` in the project is only for local builds, so keep the secret in place or updates stop installing over existing copies.
 
 ## Project layout
 
 ```
 app/src/main/java/com/streambox/tv/
-  data/   Models, Prefs (settings, favourites, PIN), Net (OkHttp), Repo (Xtream API, catalogue, EPG, catch-up),
-          M3uParser, XmltvParser, JsonStream (streams huge channel lists without loading them in memory)
-  ui/     Profiles, AddProfile, Home, Live, Browse (movies/series), MovieDetail, SeriesDetail, Epg, Settings, Player
+  data/  Repo (Xtream / M3U catalogue, EPG, catch-up), Net (OkHttp, DNS choices, provider tests), FreeVpn (WireGuard / WARP),
+         Downloads, Recorder, TsIndex, LocalShift, IntroFinder, Names, Prefs, Vault (encrypted logins), CrashReporter, Updater
+  ui/    Home, Live, Browse, MovieDetail, SeriesDetail, Search, Player, Downloads, Recordings, Network, Settings, About, Tr (Arabic)
+app/src/test/  Unit tests run by CI
 ```
 
-Rename the app or package: change `app_name` in `res/values/strings.xml`, and `applicationId` in `app/build.gradle.kts`.
+## Privacy
 
-## Known limits of this first version
-
-- M3U playlists give Live TV and Movies; series folders, catch-up and account info need an Xtream login.
-- The guide is per channel (no multi-channel grid yet).
-- No recording, no multi-screen, no Chromecast, no cloud sync of profiles.
-- Before publishing on Google Play: add your own icon/banner artwork, a release signing key, and a privacy policy.
-
-## What's new
-
-| Feature | How to use it |
-|---|---|
-| **Update from inside the app** | Checked once a day on the home screen; also **Settings → Check for updates**. One click downloads and installs the new build |
-| **Search everything** | 🔍 on the home screen (or the remote's search/mic key): channels, movies and series at once, with **voice search** |
-| **Channel numbers** | Type digits on the remote while watching live TV; the **LAST** key (or player menu) returns to the previous channel |
-| **Pause & rewind live TV** | ⏯ pauses; on channels with catch-up (⟲) it continues from where you paused, ⏪/⏩ rewind or skip a minute, the menu has *Rewind 5 minutes*, *Watch from the start* and *Back to live* |
-| **Series in Continue watching** | Unfinished episodes now appear on the home row next to movies |
-| **Multi-screen** | ▦ on the home screen or the player menu: 2 or 4 channels at once, the selected screen plays its sound, OK changes its channel, long-press OK opens it full screen |
-| **Reminders** | In a channel's guide, choose an upcoming programme → *Remind me*; a pop-up (or notification) offers *Watch now* when it starts |
-| **Recording** | Player menu → *Record*, or a programme in the guide → *Record*. Saves .ts files to the TV or a USB drive (**Settings → Recording location**); ⏺ on the home screen lists, plays and deletes recordings |
-| **Trailers & TMDB** | *▶ Trailer* on movie/series pages (opens YouTube). Add a free TMDB key in Settings for HD backdrops, cast photos and more trailers |
-| **Subtitles** | Player menu → *Subtitle style* (size, colour, background) and *Find subtitles online* (free OpenSubtitles key in Settings; languages default to Arabic + English) |
-| **Arabic interface** | **Settings → Language → العربية** switches the whole interface to Arabic, right-to-left |
-| **Theme colours** | **Settings → Theme colour**: Violet, Ocean, Sunset, Emerald, Gold, Rose |
-| **Sleep timer** | Player menu → *Sleep timer* (15 min – 2 h) |
-| **Picture-in-picture** | Press Home while watching (or player menu → *Picture-in-picture*) to keep it playing in a small window |
-
+See [PRIVACY.md](PRIVACY.md).
