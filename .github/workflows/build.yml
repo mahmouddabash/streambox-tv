@@ -21,17 +21,11 @@ jobs:
       - run: chmod +x gradlew
       - name: Unit tests
         run: ./gradlew testReleaseUnitTest --stacktrace
-      - name: Private signing key (secret SB_KEY_PASSWORD unlocks app/release.p12; or SB_SIGNING = "password:base64-keystore")
+      - name: Private signing key (repository secret SB_SIGNING = "password:base64-keystore")
         env:
           SB_SIGNING: ${{ secrets.SB_SIGNING }}
-          SB_KEY_PASSWORD: ${{ secrets.SB_KEY_PASSWORD }}
         run: |
-          if [ -n "$SB_KEY_PASSWORD" ] && [ -f app/release.p12 ]; then
-            echo "::add-mask::$SB_KEY_PASSWORD"
-            echo "SB_KEYSTORE_FILE=$GITHUB_WORKSPACE/app/release.p12" >> "$GITHUB_ENV"
-            echo "SB_KEYSTORE_PASSWORD=$SB_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "Signing with the private release key"
-          elif [ -n "$SB_SIGNING" ]; then
+          if [ -n "$SB_SIGNING" ]; then
             printf '%s' "${SB_SIGNING#*:}" | base64 -d > "$RUNNER_TEMP/release.p12"
             echo "::add-mask::${SB_SIGNING%%:*}"
             echo "SB_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
