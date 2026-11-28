@@ -701,6 +701,23 @@ object Repo {
     // ------------------------------------------------------------------ Channel qualities
 
     // Results of the name analysis are remembered: computing them while scrolling made lists lag.
+    /** Frees memory that can be rebuilt when needed (called when Android is short of memory). */
+    fun trimCaches(heavy: Boolean = false) {
+        epgCache.clear()
+        movieInfoCache.clear()
+        seriesExtras.clear()
+        if (heavy) {
+            rankMemo.clear(); groupMemo.clear(); movieGroupMemo.clear()
+            bywMovieKey = null; bywMovie = null; bywSeriesKey = null; bywSeries = null
+        }
+    }
+
+    /** Keeps the per-title caches from growing without end while you browse a huge catalogue. */
+    private fun <K, V> java.util.concurrent.ConcurrentHashMap<K, V>.capped(max: Int): java.util.concurrent.ConcurrentHashMap<K, V> {
+        if (size > max) clear()
+        return this
+    }
+
     private val rankMemo = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val groupMemo = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val movieGroupMemo = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -878,7 +895,7 @@ object Repo {
         } catch (_: Exception) {
             emptyList()
         }
-        epgCache[key] = Pair(System.currentTimeMillis(), list)
+        epgCache.capped(300)[key] = Pair(System.currentTimeMillis(), list)
         list
     }
 
@@ -958,7 +975,7 @@ object Repo {
     suspend fun movieInfo(m: Movie): MovieInfo {
         movieInfoCache[m.id]?.let { return it }
         val info = fetchMovieInfo(m)
-        if (info.plot.isNotEmpty() || info.backdrop.isNotEmpty()) movieInfoCache[m.id] = info
+        if (info.plot.isNotEmpty() || info.backdrop.isNotEmpty()) movieInfoCache.capped(400)[m.id] = info
         return info
     }
 
@@ -991,7 +1008,7 @@ object Repo {
         val root = JSONObject(Net.getString(api(p, "get_series_info", "&series_id=$seriesId")))
         val out = java.util.TreeMap<Int, MutableList<Episode>>()
         root.optJSONObject("info")?.let { info ->
-            seriesExtras[seriesId] = MovieInfo(
+            seriesExtras.capped(400)[seriesId] = MovieInfo(
                 backdrop = firstOf(info.opt("backdrop_path")),
                 trailer = youtubeId(str(info, "youtube_trailer", "trailer")),
                 tmdbId = str(info, "tmdb_id", "tmdb"),

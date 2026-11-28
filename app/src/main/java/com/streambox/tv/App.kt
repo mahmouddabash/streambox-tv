@@ -10,9 +10,19 @@ class App : Application(), coil.ImageLoaderFactory {
         .respectCacheHeaders(false)
         .allowRgb565(true)
         .crossfade(false)
-        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.15).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(200L * 1024 * 1024).build() }
         .build()
+
+    /** Android says memory is getting short: drop what can be rebuilt (picture cache, look-up tables). */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        @Suppress("DEPRECATION")
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            try { coil.Coil.imageLoader(this).memoryCache?.clear() } catch (_: Throwable) {}
+            com.streambox.tv.data.Repo.trimCaches(heavy = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

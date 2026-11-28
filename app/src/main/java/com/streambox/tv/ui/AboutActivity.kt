@@ -68,6 +68,12 @@ class AboutActivity : AppCompatActivity() {
         val free = try {
             StatFs(filesDir.absolutePath).availableBytes / 1_073_741_824.0
         } catch (_: Exception) { -1.0 }
+        run {
+            val rt = Runtime.getRuntime()
+            val used = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024)
+            val max = rt.maxMemory() / (1024 * 1024)
+            rows.add(Row("Memory", "$used / $max MB" + if (used * 100 / max.coerceAtLeast(1) > 85) "   •   " + Tr.s("nearly full") else ""))
+        }
         if (free >= 0) rows.add(Row("Free storage", String.format(java.util.Locale.US, "%.1f GB", free)))
         val report = CrashReporter.lastReport()
         rows.add(

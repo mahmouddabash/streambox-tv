@@ -17,7 +17,12 @@ class VpnSwitch(private val a: AppCompatActivity) {
     }
 
     /** Green when the VPN is on, red when it's off. */
-    val color: Int get() = if (Prefs.vpnOn) 0xFF2ECC71.toInt() else 0xFFE74C3C.toInt()
+    val color: Int get() = when (FreeVpn.health) {
+        FreeVpn.Health.GOOD -> 0xFF2ECC71.toInt()   // green: on and answering
+        FreeVpn.Health.SLOW -> 0xFFF39C12.toInt()   // orange: on but slow
+        FreeVpn.Health.DOWN -> 0xFFE74C3C.toInt()   // red: on but not answering
+        FreeVpn.Health.OFF -> if (Prefs.vpnOn) 0xFFF39C12.toInt() else 0xFFE74C3C.toInt()
+    }
 
     /** Paints a button: its icon (if any) and text in green / red. */
     fun paint(b: android.widget.TextView) {
@@ -27,7 +32,8 @@ class VpnSwitch(private val a: AppCompatActivity) {
         b.alpha = 1f
     }
 
-    val label: String get() = Tr.s(if (Prefs.vpnOn) "🛡  Free VPN: on" else "🛡  Free VPN: off")
+    val label: String get() = Tr.s(if (Prefs.vpnOn) "🛡  Free VPN: on" else "🛡  Free VPN: off") +
+        if (Prefs.vpnOn && FreeVpn.latencyMs >= 0) "  •  ${FreeVpn.latencyMs} ms" else ""
 
     fun toggle(done: (Boolean) -> Unit = {}) = if (Prefs.vpnOn) turnOff(done) else turnOn(done)
 

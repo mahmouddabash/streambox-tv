@@ -46,6 +46,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var nav: List<Button>
     private lateinit var rowsView: RecyclerView
     private val vpnSwitch = VpnSwitch(this)
+    private var vpnTick: Runnable? = null
     private lateinit var heroA: ImageView
     private lateinit var heroB: ImageView
     private lateinit var heroEyebrow: TextView
@@ -212,7 +213,14 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        findViewById<Button>(R.id.tileVpn)?.let { vpnSwitch.paint(it) }
+        findViewById<Button>(R.id.tileVpn)?.let { b ->
+            vpnSwitch.paint(b)
+            // Keep the shield's colour in step with the VPN's health while Home is on screen.
+            val tick = object : Runnable {
+                override fun run() { if (isFinishing || isDestroyed || vpnTick !== this) return; if (hasWindowFocus()) vpnSwitch.paint(b); b.postDelayed(this, 10_000) }
+            }
+            b.removeCallbacks(vpnTick); vpnTick = tick; b.postDelayed(tick, 10_000)
+        }
         Prefs.lastScreen = Prefs.SCREEN_HOME
     }
 

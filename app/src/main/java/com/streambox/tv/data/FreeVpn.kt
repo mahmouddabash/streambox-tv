@@ -45,6 +45,46 @@ object FreeVpn {
 
     val isUp get() = state == Tunnel.State.UP
 
+    // ---------- Connection health (checked every 30 s while the VPN is on) ----------
+    enum class Health { OFF, GOOD, SLOW, DOWN }
+
+    /** Last round-trip time through the tunnel (ms), or -1 when the last check failed. */
+    @Volatile var latencyMs: Long = -1
+        private set
+    @Volatile private var failures = 0
+    @Volatile private var lastCheck = 0L
+    @Volatile private var monitor: Thread? = null
+
+    val health: Health get() = when {
+        !Prefs.vpnOn || !isUp -> Health.OFF
+        failures >= 2 -> Health.DOWN
+        latencyMs in 0..400 -> Health.GOOD
+        latencyMs > 400 -> Health.SLOW
+        else -> Health.GOOD // not checked yet
+    }
+
+    /** One line for screens: "Good • 120 ms", "Slow • 900 ms", "Not answering". */
+    fun healthText(): String = when (health) {
+        Health.OFF -> "Off"
+        Health.GOOD -> if (latencyMs >= 0) "Good   •   $latencyMs ms" else "Connected"
+        Health.SLOW -> "Slow   •   $latencyMs ms"
+        Health.DOWN -> "Not answering (check the entry point in Network Center)"
+    }
+
+    private fun startMonitor() {
+        if (monitor?.isAlive == true) return
+        failures = 0; latencyMs = -1
+        monitor = Thread {
+            while (Prefs.vpnOn && isUp) {
+                // A tiny request (no provider traffic); never restarts the tunnel by itself.
+                val ms = try { probe(seconds = 5, tries = 1) } catch (_: Exception) { null }
+                if (ms != null) { latencyMs = ms; failures = 0 } else { failures++; if (failures >= 2) latencyMs = -1 }
+                lastCheck = System.currentTimeMillis()
+                try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
+            }
+        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY; name = "vpn-health"; start() }
+    }
+
     /** Intent asking the user's permission for a VPN (Android shows it once), or null when already allowed. */
     fun permissionIntent(context: Context) = VpnService.prepare(context)
 
@@ -66,6 +106,7 @@ object FreeVpn {
             state = Tunnel.State.UP
             lastError = ""
             Net.clearDnsCache()
+            startMonitor()
             true
         } catch (e: Exception) {
             lastError = e.message ?: e.javaClass.simpleName
@@ -78,6 +119,7 @@ object FreeVpn {
     fun stop(context: Context) {
         try { backend(context).setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) {}
         state = Tunnel.State.DOWN
+        monitor?.interrupt(); monitor = null; latencyMs = -1; failures = 0
         Net.clearDnsCache()
     }
 
