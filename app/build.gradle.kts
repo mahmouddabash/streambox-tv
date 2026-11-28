@@ -16,6 +16,8 @@ android {
         versionCode = build
         versionName = "1.0.$build"
         buildConfigField("boolean", "SELF_UPDATE", "true")
+        // TVs, phones and car units are ARM: leaving out the x86 libraries keeps one APK ~5 MB smaller.
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
 
     // Signed with the same key as every earlier build, so each update installs over the last one.

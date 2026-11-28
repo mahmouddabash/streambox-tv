@@ -756,6 +756,7 @@ object Tr {
         "This channel can't go back" to "لا يمكن الرجوع في هذه القناة",
         "Back to live in the menu" to "العودة للبث المباشر من القائمة",
         "Skip intro" to "تخطي المقدمة",
+        "this device uses 16 KB memory pages, which the VPN part doesn't support yet" to "هذا الجهاز يستخدم صفحات ذاكرة 16 KB ولا يدعمها جزء الـ VPN بعد",
         "Good" to "جيد",
         "Slow" to "بطيء",
         "Memory" to "الذاكرة",

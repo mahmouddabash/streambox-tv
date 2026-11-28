@@ -77,7 +77,7 @@ object FreeVpn {
         monitor = Thread {
             while (Prefs.vpnOn && isUp) {
                 // A tiny request (no provider traffic); never restarts the tunnel by itself.
-                val ms = try { probe(seconds = 5, tries = 1) } catch (_: Exception) { null }
+                val ms = try { probe(seconds = 5, tries = 1) } catch (_: Throwable) { null }
                 if (ms != null) { latencyMs = ms; failures = 0 } else { failures++; if (failures >= 2) latencyMs = -1 }
                 lastCheck = System.currentTimeMillis()
                 try { Thread.sleep(30_000) } catch (_: InterruptedException) { break }
@@ -92,13 +92,25 @@ object FreeVpn {
 
     /** Creates the free account (once) and starts the tunnel. Run off the main thread. */
     @Synchronized
+    /**
+     * Devices with 16 KB memory pages (some new Android 15+ phones and car units) can't load the
+     * current WireGuard library yet; say so instead of failing oddly.
+     */
+    val pageSizeSupported: Boolean by lazy {
+        try { android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) <= 4096 } catch (_: Throwable) { true }
+    }
+
     fun start(context: Context): Boolean {
+        if (!pageSizeSupported) {
+            lastError = "this device uses 16 KB memory pages, which the VPN part doesn't support yet"
+            return false
+        }
         return try {
             if (permissionIntent(context) != null) { lastError = "VPN permission not given"; return false }
             val conf = config(context) ?: return false
             try {
                 backend(context).setState(tunnel, Tunnel.State.UP, conf)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 lastError = "tunnel didn't start: " + (e.message ?: e.javaClass.simpleName)
                 state = Tunnel.State.DOWN
                 return false
@@ -108,7 +120,7 @@ object FreeVpn {
             Net.clearDnsCache()
             startMonitor()
             true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             lastError = e.message ?: e.javaClass.simpleName
             state = Tunnel.State.DOWN
             false
@@ -117,7 +129,7 @@ object FreeVpn {
 
     @Synchronized
     fun stop(context: Context) {
-        try { backend(context).setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Exception) {}
+        try { backend(context).setState(tunnel, Tunnel.State.DOWN, null) } catch (_: Throwable) {}
         state = Tunnel.State.DOWN
         monitor?.interrupt(); monitor = null; latencyMs = -1; failures = 0
         Net.clearDnsCache()
@@ -145,7 +157,7 @@ object FreeVpn {
                         if (best == null || ms < best!!) best = ms
                     }
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
             }
         }
         return best
@@ -166,11 +178,11 @@ object FreeVpn {
             onProgress(n + 1, ENDPOINTS.size)
             if (stopWhenGood && out.any { (it.ms ?: Long.MAX_VALUE) < 250 }) break
             Prefs.vpnEndpoint = i
-            val conf = try { config(context) } catch (_: Exception) { null } ?: break
+            val conf = try { config(context) } catch (_: Throwable) { null } ?: break
             val ms = try {
                 backend(context).setState(tunnel, Tunnel.State.UP, conf)
                 quickCheck()
-            } catch (_: Exception) { null }
+            } catch (_: Throwable) { null }
             out.add(EntryResult(i, ms))
         }
         val best = out.filter { it.ms != null }.minByOrNull { it.ms!! }
@@ -183,7 +195,7 @@ object FreeVpn {
         }
         Prefs.vpnEndpoint = best.index
         Prefs.vpnPickedAt = System.currentTimeMillis()
-        try { config(context)?.let { backend(context).setState(tunnel, Tunnel.State.UP, it) } } catch (_: Exception) {}
+        try { config(context)?.let { backend(context).setState(tunnel, Tunnel.State.UP, it) } } catch (_: Throwable) {}
         state = Tunnel.State.UP
         Net.clearDnsCache()
         return out.sortedBy { it.ms ?: Long.MAX_VALUE }
@@ -214,7 +226,7 @@ object FreeVpn {
     private val ready = java.util.concurrent.CountDownLatch(1)
 
     /** Waits (up to [ms]) until the VPN started at app start is ready, so the first logins don't fail. */
-    fun awaitStart(ms: Long) { try { ready.await(ms, TimeUnit.MILLISECONDS) } catch (_: Exception) {} }
+    fun awaitStart(ms: Long) { try { ready.await(ms, TimeUnit.MILLISECONDS) } catch (_: Throwable) {} }
 
     private fun config(context: Context): Config? {
         if (Prefs.vpnPrivateKey.isBlank() || Prefs.vpnAddress4.isBlank()) {
@@ -263,7 +275,7 @@ object FreeVpn {
                 Prefs.vpnPeerKey = peer?.optString("public_key", WARP_PEER) ?: WARP_PEER
             }
             true
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             lastError = "Free VPN sign-up failed: " + (e.message ?: e.javaClass.simpleName)
             false
         }

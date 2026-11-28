@@ -123,14 +123,21 @@ object PlayerFactory {
         val bandwidth = DefaultBandwidthMeter.Builder(context)
             .setInitialBitrateEstimate(25_000_000L)
             .build()
+        // Buffer sized to the device and the connection: low-memory TVs keep a byte limit (a 4K
+        // stream could otherwise fill the memory), slower links (the VPN, mobile data) buffer more
+        // before starting again after a stall, fast devices keep a long buffer against cut-outs.
+        val am = context.getSystemService(android.app.ActivityManager::class.java)
+        val lowRam = (am?.isLowRamDevice == true) || (am?.memoryClass ?: 256) <= 192
+        val slowLink = com.streambox.tv.data.Prefs.vpnOn || com.streambox.tv.data.Net.isMobileData(context)
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 30_000,
-                /* maxBufferMs = */ 60_000,
-                /* bufferForPlaybackMs = */ 1_000,
-                /* bufferForPlaybackAfterRebufferMs = */ 1_500
+                /* minBufferMs = */ if (lowRam) 20_000 else 30_000,
+                /* maxBufferMs = */ if (lowRam) 40_000 else 60_000,
+                /* bufferForPlaybackMs = */ if (slowLink) 2_000 else 1_000,
+                /* bufferForPlaybackAfterRebufferMs = */ if (slowLink) 4_000 else 1_500
             )
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setTargetBufferBytes(if (lowRam) 48 * 1024 * 1024 else 160 * 1024 * 1024)
+            .setPrioritizeTimeOverSizeThresholds(!lowRam)
             .build()
         // Seeking inside .ts files (and other streams without an index) uses the bitrate instead of failing.
         val extractors = androidx.media3.extractor.DefaultExtractorsFactory()
