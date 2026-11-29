@@ -206,6 +206,8 @@ class HomeActivity : AppCompatActivity() {
         }
 
         rowsView = findViewById(R.id.rows)
+        // Rows arrive after the first layout: check again once a real row can be measured.
+        rowsView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.post { fitHero() } }
         rowsView.layoutManager = LinearLayoutManager(this)
         rowsView.itemAnimator = null
         // Belt and braces: clip the rows to their own box whatever the parent allows.
@@ -606,15 +608,18 @@ class HomeActivity : AppCompatActivity() {
         // text gives up lines until the rows have room for at least one full row.
         val hero = findViewById<android.view.ViewGroup>(R.id.hero) ?: return
         val rowsH = findViewById<View>(R.id.rowsFrame)?.height ?: return
-        val minRows = if (compactHero) 420 else 300
-        if (rowsH >= (minRows * resources.displayMetrics.density).toInt() || heroFitStep >= 6) return
+        // Room for about one and a half rows of posters, measured from a real row when one is shown
+        // (works in split screen too, where the window size says little).
+        val rowH = rowsView.getChildAt(0)?.height?.takeIf { it > 0 } ?: (260 * resources.displayMetrics.density).toInt()
+        val need = maxOf((300 * resources.displayMetrics.density).toInt(), rowH * 3 / 2)
+        if (rowsH >= need || heroFitStep >= 6) return
         heroFitStep++
         when (heroFitStep) {
-            1 -> findViewById<View>(R.id.accountInfo).visibility = View.GONE
-            2 -> heroPlot.maxLines = 2
-            3 -> heroEyebrow.visibility = View.GONE
-            4 -> heroPlot.maxLines = 1
-            5 -> heroTitle.maxLines = 1
+            1 -> heroEyebrow.visibility = View.GONE
+            2 -> findViewById<View>(R.id.accountInfo).visibility = View.GONE
+            3 -> heroPlot.maxLines = 2
+            4 -> heroTitle.maxLines = 1
+            5 -> heroPlot.maxLines = 1
             6 -> heroPlot.visibility = View.GONE
         }
         hero.requestLayout()
