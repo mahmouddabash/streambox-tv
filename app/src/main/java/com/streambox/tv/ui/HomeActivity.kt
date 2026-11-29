@@ -156,6 +156,15 @@ class HomeActivity : AppCompatActivity() {
         refresh.setOnClickListener { load(true) }
         // Narrow screens (car units, phones): no clock in the top bar, so the buttons always fit.
         if (resources.configuration.screenWidthDp < 1100) findViewById<View>(R.id.clock)?.visibility = View.GONE
+        // Short screens (car units): a compact title area so at least two rows of posters fit.
+        if (compactHero) {
+            heroEyebrow.visibility = View.GONE
+            heroTitle.textSize = 22f
+            heroTitle.maxLines = 1
+            heroPlot.textSize = 13f
+            heroPlot.maxLines = 2
+            (findViewById<View>(R.id.hero).layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.topMargin = (4 * resources.displayMetrics.density).toInt()
+        }
         // The top bar keeps the everyday icons; the rest sit behind "⋯" so nothing is pushed off screen.
         val tucked = listOf(
             findViewById<Button>(R.id.tileSurprise) to "🎲  Surprise me",
@@ -576,15 +585,16 @@ class HomeActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Hero
 
     private var heroFitStep = 0
+    private val compactHero by lazy { resources.configuration.screenHeightDp < 650 }
 
     private fun resetHeroFit() {
         if (heroFitStep == 0) return
         heroFitStep = 0
-        heroEyebrow.visibility = View.VISIBLE
+        heroEyebrow.visibility = if (compactHero) View.GONE else View.VISIBLE
         findViewById<View>(R.id.accountInfo).visibility = View.VISIBLE
         heroPlot.visibility = View.VISIBLE
-        heroPlot.maxLines = 3
-        heroTitle.maxLines = 2
+        heroPlot.maxLines = if (compactHero) 2 else 3
+        heroTitle.maxLines = if (compactHero) 1 else 2
     }
 
     private fun fitHero() {
@@ -592,7 +602,8 @@ class HomeActivity : AppCompatActivity() {
         // text gives up lines until the rows have room for at least one full row.
         val hero = findViewById<android.view.ViewGroup>(R.id.hero) ?: return
         val rowsH = findViewById<View>(R.id.rowsFrame)?.height ?: return
-        if (rowsH >= (300 * resources.displayMetrics.density).toInt() || heroFitStep >= 6) return
+        val minRows = if (compactHero) 420 else 300
+        if (rowsH >= (minRows * resources.displayMetrics.density).toInt() || heroFitStep >= 6) return
         heroFitStep++
         when (heroFitStep) {
             1 -> findViewById<View>(R.id.accountInfo).visibility = View.GONE
