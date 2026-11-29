@@ -585,7 +585,11 @@ class HomeActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ Hero
 
     private var heroFitStep = 0
-    private val compactHero by lazy { resources.configuration.screenHeightDp < 650 }
+    // Short or very wide screens (car units are about 2.5 : 1) get the compact title area.
+    private val compactHero by lazy {
+        val c = resources.configuration
+        c.screenHeightDp < 650 || (c.screenHeightDp > 0 && c.screenWidthDp.toFloat() / c.screenHeightDp > 2.05f)
+    }
 
     private fun resetHeroFit() {
         if (heroFitStep == 0) return
