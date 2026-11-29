@@ -91,20 +91,8 @@ object FreeVpn {
     private fun backend(context: Context) = backend ?: GoBackend(context.applicationContext).also { backend = it }
 
     /** Creates the free account (once) and starts the tunnel. Run off the main thread. */
-    /**
-     * Devices with 16 KB memory pages (some new Android 15+ phones and car units) can't load the
-     * current WireGuard library yet; say so instead of failing oddly.
-     */
-    val pageSizeSupported: Boolean by lazy {
-        try { android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE) <= 4096 } catch (_: Throwable) { true }
-    }
-
     @Synchronized
     fun start(context: Context): Boolean {
-        if (!pageSizeSupported) {
-            lastError = "this device uses 16 KB memory pages, which the VPN part doesn't support yet"
-            return false
-        }
         return try {
             if (permissionIntent(context) != null) { lastError = "VPN permission not given"; return false }
             val conf = config(context) ?: return false
