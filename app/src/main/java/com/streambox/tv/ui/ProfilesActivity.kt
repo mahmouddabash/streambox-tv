@@ -42,7 +42,8 @@ class ProfilesActivity : AppCompatActivity() {
                 v.findViewById<TextView>(R.id.line1).text = p.name
                 v.findViewById<TextView>(R.id.line2).text = when {
                     Prefs.isProtected(p) -> "Built-in profile  •  🔒 login hidden"
-                    p.isXtream -> "Xtream Codes  •  ${p.server}  •  ${p.username}"
+                    p.isXtream -> "Xtream Codes  •  ${p.server}  •  ${p.username}  •  " +
+                        Tr.s(if (p.server.startsWith("https://", true)) "🔒 encrypted" else "⚠ not encrypted (HTTP)")
                     else -> "M3U playlist  •  ${p.m3uUrl}"
                 }
             },

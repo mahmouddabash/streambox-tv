@@ -34,7 +34,7 @@ class AddProfileActivity : AppCompatActivity() {
         setContentView(R.layout.activity_add_profile)
         findViewById<android.widget.CheckBox>(R.id.useVpn).isChecked = false
         // Sample provider address; type your own username and password.
-        if (text(R.id.server).isBlank()) setText(R.id.server, Prefs.sampleServer)
+        if (text(R.id.server).isBlank()) setText(R.id.server, Prefs.sampleServer.substringAfter("://"))
         status = findViewById(R.id.status)
         btnSave = findViewById(R.id.btnSave)
 
@@ -186,8 +186,19 @@ class AddProfileActivity : AppCompatActivity() {
         status.text = if (xtream) "Checking login…" else "Saving…"
         lifecycleScope.launch {
             try {
-                Repo.authenticate(profile)
-                Prefs.addProfile(profile)
+                // HTTPS first: an address typed without http:// or https:// is tried encrypted, and
+                // only falls back to plain HTTP when the provider doesn't offer HTTPS (most older panels).
+                var p = profile
+                val typed = if (xtream) text(R.id.server) else ""
+                if (xtream && !typed.startsWith("http://", true) && !typed.startsWith("https://", true)) {
+                    val secure = p.copy(server = "https://" + p.server.substringAfter("://"))
+                    val ok = try {
+                        kotlinx.coroutines.withTimeout(8_000) { Repo.authenticate(secure) }; true
+                    } catch (_: Exception) { false }
+                    if (ok) p = secure else status.text = Tr.s("No HTTPS at this provider: using HTTP…")
+                }
+                if (p === profile || !p.server.startsWith("https://")) Repo.authenticate(p)
+                Prefs.addProfile(p)
                 toast(if (Prefs.profilesNotSaved) "This TV can't store logins securely, so it will be asked again next time" else "Profile saved")
                 finish()
             } catch (e: Exception) {
