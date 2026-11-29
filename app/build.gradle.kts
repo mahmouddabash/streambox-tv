@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.streambox.tv"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 36
         // CI build number = version, so the app can tell when a newer release exists.
         val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
