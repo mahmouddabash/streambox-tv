@@ -44,7 +44,7 @@
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
 
-        <activity
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
             android:name=".ui.SplashActivity"
             android:exported="true"
             android:screenOrientation="landscape">
@@ -54,25 +54,25 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".ui.ProfilesActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.AddProfileActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".ui.HomeActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.LiveActivity" android:screenOrientation="landscape" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" />
-        <activity android:name=".ui.BrowseActivity" android:screenOrientation="landscape" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" />
-        <activity android:name=".ui.MovieDetailActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.SeriesDetailActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.EpgActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.SettingsActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.NetworkActivity" android:exported="false" />
-        <activity android:name=".ui.DownloadsActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.ViewersActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.AboutActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.RecordingsActivity" android:screenOrientation="landscape" />
-        <activity android:name=".ui.MultiViewActivity" android:screenOrientation="landscape" android:theme="@style/PlayerTheme" />
-        <activity android:name=".ui.SearchActivity" android:screenOrientation="landscape" android:windowSoftInputMode="stateVisible|adjustPan" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.ProfilesActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.AddProfileActivity" android:screenOrientation="landscape" android:windowSoftInputMode="adjustResize" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.HomeActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.LiveActivity" android:screenOrientation="landscape" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.BrowseActivity" android:screenOrientation="landscape" android:windowSoftInputMode="stateAlwaysHidden|adjustPan" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.MovieDetailActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.SeriesDetailActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.EpgActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.SettingsActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.NetworkActivity" android:exported="false" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.DownloadsActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.ViewersActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.AboutActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.RecordingsActivity" android:screenOrientation="landscape" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.MultiViewActivity" android:screenOrientation="landscape" android:theme="@style/PlayerTheme" />
+        <activity android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" android:name=".ui.SearchActivity" android:screenOrientation="landscape" android:windowSoftInputMode="stateVisible|adjustPan" />
         <activity
             android:name=".ui.PlayerActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density"
             android:resizeableActivity="true"
             android:supportsPictureInPicture="true"
             android:screenOrientation="landscape"
