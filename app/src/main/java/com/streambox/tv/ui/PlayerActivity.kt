@@ -982,6 +982,8 @@ class PlayerActivity : AppCompatActivity() {
         val p = player ?: return
         attemptUrl = url
         attemptMime = mimeType
+        com.streambox.tv.data.CrashReporter.note("play " + (current?.title ?: "?") + " [" + (mimeType ?: url.substringAfterLast('.').take(5)) +
+            (if (url.startsWith("file")) ", downloaded" else "") + (if (com.streambox.tv.data.Prefs.vpnOn) ", VPN" else "") + "]")
         val item = PlayerFactory.mediaItem(url, mimeType)
         val full = if (extraSubs.isEmpty()) item else item.buildUpon().setSubtitleConfigurations(extraSubs).build()
         val path = Uri.parse(url).takeIf { it.scheme == "file" }?.path
@@ -1621,6 +1623,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            com.streambox.tv.data.CrashReporter.note("player error " + error.errorCodeName)
             val item = current
             if (error.errorCode in 7000..7999 && !effectsDisabled) {
                 // The TV's graphics chip could not run the picture filter: play without it.

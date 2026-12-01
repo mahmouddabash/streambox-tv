@@ -22,49 +22,99 @@ import java.util.Locale
  */
 object CrashReporter {
     private lateinit var file: File
+    private lateinit var trail: File
+
+    /** Recent screens and actions, saved so even a hard close shows what led to it. */
+    private val crumbs = ArrayDeque<String>()
+
+    fun note(what: String) {
+        try {
+            val line = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()) + "  " + what
+            synchronized(crumbs) {
+                crumbs.addLast(line)
+                while (crumbs.size > 25) crumbs.removeFirst()
+                if (::trail.isInitialized) trail.writeText(crumbs.joinToString("\n"))
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun recentSteps(): String = try {
+        if (::trail.isInitialized && trail.exists()) "\nLast steps:\n" + trail.readText() + "\n" else ""
+    } catch (_: Throwable) { "" }
+
+    /** Adds a report; several crashes are kept (newest last) instead of the newest replacing the rest. */
+    private fun add(report: String) {
+        val old = if (file.exists()) file.readText() else ""
+        val all = (if (old.isNotEmpty()) old + "\n==========\n" else "") + report
+        file.writeText(if (all.length > 20_000) all.takeLast(20_000) else all)
+    }
 
     fun install(app: Application) {
         file = File(app.filesDir, "last_crash.txt")
+        trail = File(app.filesDir, "last_steps.txt")
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, e ->
             try {
                 val sw = StringWriter()
                 e.printStackTrace(PrintWriter(sw))
-                file.writeText(header() + "\nThread: ${thread.name}\n\n" + scrub(sw.toString()))
+                add(header() + "\nThread: ${thread.name}\n" + recentSteps() + "\n" + scrub(sw.toString()))
             } catch (_: Throwable) {
             }
             previous?.uncaughtException(thread, e)
         }
-        recordSilentExit(app)
+        recordSilentExits(app)
+        // Breadcrumbs: which screen was open, so a report shows where it happened.
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, b: android.os.Bundle?) = note("open " + a.javaClass.simpleName)
+            override fun onActivityStarted(a: Activity) {}
+            override fun onActivityResumed(a: Activity) = note("show " + a.javaClass.simpleName)
+            override fun onActivityPaused(a: Activity) {}
+            override fun onActivityStopped(a: Activity) {}
+            override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: Activity) {}
+        })
     }
 
     /**
-     * Some closes leave no Java error (a crash inside native code such as the VPN, the system
-     * running out of memory, or a freeze). Android 11+ keeps the reason: save it as a report too.
+     * Closes that leave no Java error (native crash, out of memory, not responding): Android 11+
+     * keeps the reasons. Every one since the last check is saved, even when a report is waiting.
      */
-    private fun recordSilentExit(app: Application) {
-        if (Build.VERSION.SDK_INT < 30 || file.exists()) return
+    private fun recordSilentExits(app: Application) {
+        if (Build.VERSION.SDK_INT < 30) return
         try {
             val am = app.getSystemService(android.app.ActivityManager::class.java) ?: return
-            val info = am.getHistoricalProcessExitReasons(app.packageName, 0, 1).firstOrNull() ?: return
             val sp = app.getSharedPreferences("streambox_crash", 0)
-            if (info.timestamp <= sp.getLong("seenExit", 0L)) return
-            sp.edit().putLong("seenExit", info.timestamp).apply()
-            val why = when (info.reason) {
-                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
-                android.app.ApplicationExitInfo.REASON_ANR -> "App not responding (ANR)"
-                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by the system: low memory"
-                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Closed by the system: too much resource use"
-                android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Initialization failure"
-                else -> return // normal exits (user, update, background kill) are not problems
+            val seen = sp.getLong("seenExit", 0L)
+            val infos = am.getHistoricalProcessExitReasons(app.packageName, 0, 10).filter { it.timestamp > seen }
+            if (infos.isEmpty()) return
+            sp.edit().putLong("seenExit", infos.maxOf { it.timestamp }).apply()
+            val steps = recentSteps()
+            for (info in infos.sortedBy { it.timestamp }) {
+                val why = when (info.reason) {
+                    android.app.ApplicationExitInfo.REASON_CRASH -> "Crash"
+                    android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
+                    android.app.ApplicationExitInfo.REASON_ANR -> "App not responding (ANR)"
+                    android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by the system: low memory"
+                    android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "Closed by the system: too much resource use"
+                    android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "Initialization failure"
+                    android.app.ApplicationExitInfo.REASON_SIGNALED -> "Killed by a signal (${info.status})"
+                    else -> null
+                } ?: continue
+                // A Java crash already wrote its own report with the stack trace.
+                if (info.reason == android.app.ApplicationExitInfo.REASON_CRASH && file.exists()) continue
+                var trace = ""
+                if (info.reason == android.app.ApplicationExitInfo.REASON_ANR) {
+                    trace = try { info.traceInputStream?.bufferedReader()?.use { it.readText() } ?: "" } catch (_: Throwable) { "" }
+                    // Keep the part about the app's main thread (what it was stuck on).
+                    val m = trace.indexOf("\"main\"")
+                    trace = if (m >= 0) trace.substring(m).take(5000) else trace.take(5000)
+                }
+                add(header() + "\nExit: $why (${info.description ?: ""})\nWhen: " +
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(info.timestamp)) +
+                    "\nMemory at exit: ${info.pss / 1024} MB\nFree VPN on: ${try { Prefs.vpnOn } catch (_: Throwable) { "?" }}\n" +
+                    steps + "\n" + scrub(trace))
             }
-            var trace = ""
-            if (info.reason == android.app.ApplicationExitInfo.REASON_ANR) {
-                trace = try { info.traceInputStream?.bufferedReader()?.use { it.readText().take(6000) } ?: "" } catch (_: Throwable) { "" }
-            }
-            file.writeText(header() + "\nExit: $why (${info.description ?: ""})\nWhen: " +
-                SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(info.timestamp)) +
-                "\nMemory at exit: ${info.pss / 1024} MB\nFree VPN on: ${try { Prefs.vpnOn } catch (_: Throwable) { "?" }}\n\n" + scrub(trace))
         } catch (_: Throwable) {
         }
     }
@@ -105,9 +155,12 @@ object CrashReporter {
     }
 
     fun showReportQr(activity: Activity, report: String) {
-        val title = report.lineSequence().firstOrNull { it.contains("Exception") || it.contains("Error") || it.startsWith("Exit:") }?.take(90) ?: "Crash report"
+        val newest = report.substringAfterLast("==========")
+        val count = report.split("==========").size
+        val title = (newest.lineSequence().firstOrNull { it.contains("Exception") || it.contains("Error") || it.startsWith("Exit:") }?.take(80) ?: "Crash report") +
+            if (count > 1) " (+${count - 1} more)" else ""
         val url = "https://github.com/mahmouddabash/streambox-tv/issues/new?title=" + Uri.encode("Crash: $title") +
-            "&body=" + Uri.encode("```\n" + report.take(1400) + "\n```")
+            "&body=" + Uri.encode("```\n" + report.takeLast(1300) + "\n```")
         val pad = (20 * activity.resources.displayMetrics.density).toInt()
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
