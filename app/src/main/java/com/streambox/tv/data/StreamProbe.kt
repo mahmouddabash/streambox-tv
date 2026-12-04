@@ -29,7 +29,10 @@ object StreamProbe {
 
     suspend fun probe(url: String): Result = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url).header("Range", "bytes=0-8191").build()
-        Net.client.newCall(req).execute().use { resp ->
+        // Short limits: a server that stalls must not leave the player on "Checking the stream format…".
+        val quick = Net.client.newBuilder().connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(6, java.util.concurrent.TimeUnit.SECONDS).callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+        quick.newCall(req).execute().use { resp ->
             val finalUrl = resp.request.url.toString()
             val ct = resp.header("Content-Type").orEmpty().lowercase()
             val head = ByteArray(8192)

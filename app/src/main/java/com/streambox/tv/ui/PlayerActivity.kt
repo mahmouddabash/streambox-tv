@@ -1026,7 +1026,7 @@ class PlayerActivity : AppCompatActivity() {
         errorView.visibility = View.VISIBLE
         probeJob?.cancel()
         probeJob = lifecycleScope.launch {
-            val r = try { StreamProbe.probe(url) } catch (_: Exception) { null }
+            val r = try { kotlinx.coroutines.withTimeout(12_000) { StreamProbe.probe(url) } } catch (_: Exception) { null }
             if (myToken != token || player == null) return@launch
             if (firstProbe == null) firstProbe = r
             val mime = when (r?.kind) {
