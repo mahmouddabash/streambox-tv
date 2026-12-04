@@ -2009,8 +2009,9 @@ class PlayerActivity : AppCompatActivity() {
                 shiftView.visibility = View.VISIBLE
                 handler.removeCallbacks(hideSeek)
                 handler.postDelayed(hideSeek, 1500)
-                // Refresh the numbers drawn on the ⏪ ⏩ buttons.
-                playerView.player = playerView.player
+                // Refresh the numbers drawn on the ⏪ ⏩ buttons (the player view only reads them on start).
+                playerView.findViewById<TextView>(androidx.media3.ui.R.id.exo_rew_with_amount)?.text = next.toString()
+                playerView.findViewById<TextView>(androidx.media3.ui.R.id.exo_ffwd_with_amount)?.text = next.toString()
             }
         }, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (52 * d).toInt()))
         bar.addView(android.widget.ImageButton(this, null, 0, androidx.media3.ui.R.style.ExoStyledControls_Button_Bottom).apply {
