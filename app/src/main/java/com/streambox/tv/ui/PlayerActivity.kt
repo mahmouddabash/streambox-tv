@@ -241,14 +241,14 @@ class PlayerActivity : AppCompatActivity() {
                 return when {
                     e.x < w / 3 -> {
                         if (current.isLive) replay30() else {
-                            p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0))
-                            flash("⏪  10 s")
+                            p.seekTo((p.currentPosition - Prefs.seekStepSec * 1000L).coerceAtLeast(0))
+                            flash("⏪  ${Prefs.seekStepSec} s")
                         }
                         true
                     }
                     e.x > w * 2 / 3 && !current.isLive -> {
-                        p.seekTo(p.currentPosition + 10_000L)
-                        flash("⏩  10 s")
+                        p.seekTo(p.currentPosition + Prefs.seekStepSec * 1000L)
+                        flash("⏩  ${Prefs.seekStepSec} s")
                         true
                     }
                     else -> false
@@ -1904,7 +1904,7 @@ class PlayerActivity : AppCompatActivity() {
                 event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND || event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         ) {
-            // ◀ / ⏪ = back one minute, ▶ / ⏩ = forward one minute (holding the key keeps stepping).
+            // ◀ / ⏪ = back one jump, ▶ / ⏩ = forward one jump (the "10s" button's size; holding keeps stepping).
             if (down) {
                 val back = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT || event.keyCode == KeyEvent.KEYCODE_MEDIA_REWIND
                 if (event.repeatCount == 0 || event.repeatCount % 3 == 0) stepSeek(if (back) -1 else 1)
@@ -1923,14 +1923,16 @@ class PlayerActivity : AppCompatActivity() {
         val p = player ?: return
         val dur = p.duration
         val base = p.currentPosition
-        var target = base + pendingSeekMs + minutes * PlayerFactory.SEEK_STEP_MS
+        var target = base + pendingSeekMs + minutes * Prefs.seekStepSec * 1000L
         if (target < 0) target = 0
         if (dur != C.TIME_UNSET && dur > 0 && target > dur - 5_000) target = (dur - 5_000).coerceAtLeast(0)
         pendingSeekMs = target - base
-        val stepMin = Math.round(pendingSeekMs / 60_000.0).toInt()
-        val sign = if (stepMin > 0) "+" else if (stepMin < 0) "−" else "±"
+        val secs = Math.round(pendingSeekMs / 1000.0).toInt()
+        val sign = if (secs > 0) "+" else if (secs < 0) "−" else "±"
         val arrow = if (pendingSeekMs < 0) "⏪" else "⏩"
-        shiftView.text = "$arrow  $sign${kotlin.math.abs(stepMin)} min   →   ${clock(target)}" +
+        val a = kotlin.math.abs(secs)
+        val amount = if (a < 60) "$a s" else if (a % 60 == 0) "${a / 60} min" else "${a / 60}:${"%02d".format(a % 60)} min"
+        shiftView.text = "$arrow  $sign$amount   →   ${clock(target)}" +
             if (dur != C.TIME_UNSET && dur > 0) "  /  ${clock(dur)}" else ""
         shiftView.visibility = View.VISIBLE
         handler.removeCallbacks(hideSeek)
