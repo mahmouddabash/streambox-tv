@@ -1,0 +1,26 @@
+name: Delete old releases
+
+# Run by hand (Actions tab → "Delete old releases" → Run workflow).
+# Deletes every release and its tag except the newest one, so old APKs can no longer be downloaded.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all releases except the latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          latest=$(gh api repos/$REPO/releases/latest -q .tag_name)
+          echo "Keeping $latest"
+          gh api "repos/$REPO/releases?per_page=100" --paginate -q '.[] | "\(.id) \(.tag_name)"' | while read id tag; do
+            [ "$tag" = "$latest" ] && continue
+            gh api -X DELETE repos/$REPO/releases/$id && echo "deleted release $tag"
+            gh api -X DELETE repos/$REPO/git/refs/tags/$tag >/dev/null 2>&1 && echo "deleted tag $tag" || true
+          done
