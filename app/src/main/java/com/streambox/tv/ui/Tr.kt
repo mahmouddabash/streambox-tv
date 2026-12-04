@@ -756,6 +756,8 @@ object Tr {
         "This channel can't go back" to "لا يمكن الرجوع في هذه القناة",
         "Back to live in the menu" to "العودة للبث المباشر من القائمة",
         "Skip intro" to "تخطي المقدمة",
+        "Jump size" to "مقدار القفز",
+        "Jump {} seconds" to "القفز {} ثانية",
         "No HTTPS at this provider: using HTTP…" to "لا يدعم المزوّد HTTPS: سيُستخدم HTTP…",
         "🔒 encrypted" to "🔒 مشفّر",
         "⚠ not encrypted (HTTP)" to "⚠ غير مشفّر (HTTP)",

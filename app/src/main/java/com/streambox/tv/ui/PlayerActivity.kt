@@ -1178,6 +1178,16 @@ class PlayerActivity : AppCompatActivity() {
             else -> super.isCommandAvailable(command)
         }
 
+        // ⏪ ⏩ jump by the step chosen with the "10s" button (the label on the arrows follows it).
+        private fun step() = Prefs.seekStepSec * 1000L
+        override fun getSeekBackIncrement() = step()
+        override fun getSeekForwardIncrement() = step()
+        override fun seekBack() = seekTo((currentPosition - step()).coerceAtLeast(0))
+        override fun seekForward() {
+            val d = duration
+            seekTo(if (d > 0) (currentPosition + step()).coerceAtMost(d) else currentPosition + step())
+        }
+
         override fun hasNextMediaItem() = canGoNext() || super.hasNextMediaItem()
         override fun hasPreviousMediaItem() = canGoPrev() || super.hasPreviousMediaItem()
         override fun seekToNext() = if (multi()) go(1) else super.seekToNext()
@@ -1974,6 +1984,35 @@ class PlayerActivity : AppCompatActivity() {
             setOnClickListener { cycleFit() }
         }
         bar.addView(btn, 0)
+        // One button for the jump size of ⏪ ⏩: 5 → 10 → 30 → 60 seconds.
+        val steps = intArrayOf(5, 10, 30, 60)
+        val d = resources.displayMetrics.density
+        bar.addView(android.widget.TextView(this).apply {
+            text = "${Prefs.seekStepSec}s"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            minWidth = (48 * d).toInt()
+            setPadding((10 * d).toInt(), 0, (10 * d).toInt(), 0)
+            isFocusable = true
+            isClickable = true
+            val tv = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, tv, true)
+            setBackgroundResource(tv.resourceId)
+            contentDescription = Tr.s("Jump size")
+            setOnClickListener {
+                val next = steps[(steps.indexOf(Prefs.seekStepSec) + 1) % steps.size]
+                Prefs.seekStepSec = next
+                text = "${next}s"
+                shiftView.text = "⏪ ⏩  " + Tr.s("Jump {} seconds").replace("{}", next.toString())
+                shiftView.visibility = View.VISIBLE
+                handler.removeCallbacks(hideSeek)
+                handler.postDelayed(hideSeek, 1500)
+                // Refresh the numbers drawn on the ⏪ ⏩ buttons.
+                playerView.player = playerView.player
+            }
+        }, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (52 * d).toInt()))
         bar.addView(android.widget.ImageButton(this, null, 0, androidx.media3.ui.R.style.ExoStyledControls_Button_Bottom).apply {
             setImageResource(R.drawable.ic_tune)
             contentDescription = Tr.s("Quick settings")

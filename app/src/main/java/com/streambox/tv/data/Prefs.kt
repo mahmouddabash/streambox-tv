@@ -669,6 +669,11 @@ object Prefs {
         get() = sp.getString("vpnPeer", "") ?: ""
         set(v) = sp.edit().putString("vpnPeer", v).apply()
     /** Turn the free VPN back on when the app starts (off = the VPN always starts off). */
+    /** Jump size of the on-screen ⏪ ⏩ buttons, in seconds (5, 10, 30 or 60). */
+    var seekStepSec: Int
+        get() = sp.getInt("seekStepSec", 10)
+        set(v) = sp.edit().putInt("seekStepSec", v).apply()
+
     var vpnAtStart: Boolean
         get() = sp.getBoolean("vpnAtStart", false)
         set(v) = sp.edit().putBoolean("vpnAtStart", v).apply()
