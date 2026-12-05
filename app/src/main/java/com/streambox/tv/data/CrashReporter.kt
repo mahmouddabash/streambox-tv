@@ -134,6 +134,10 @@ object CrashReporter {
                 if (secret.length >= 3) t = t.replace(secret, "•••")
             }
         }
+        // Any other login that could appear in a stream address or an error (old profiles, other apps' text).
+        t = t.replace(Regex("(?i)(username|user|password|pass|token|key)=[^&\\s\"']+"), "$1=•••")
+            .replace(Regex("(?i)/(live|movie|series|timeshift)/[^/\\s]+/[^/\\s]+/"), "/$1/•••/•••/")
+            .replace(Regex("(?i)(https?://)[^/@\\s:]+:[^/@\\s]+@"), "$1•••@")
         return t
     }
 

@@ -39,6 +39,20 @@ jobs:
       - name: Build optimized release APK
         run: ./gradlew assembleRelease --stacktrace
       - run: cp app/build/outputs/apk/release/app-release.apk StreamBoxTV.apk
+      - name: APK safety checks (signature, not debuggable, 16 KB native libraries)
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --min-sdk-version 24 StreamBoxTV.apk
+          if "$BT/aapt2" dump xmltree --file AndroidManifest.xml StreamBoxTV.apk | grep -q 'debuggable.*=(type 0x12)0xffffffff'; then
+            echo "::error::APK is debuggable"; exit 1
+          fi
+          mkdir -p /tmp/libs && unzip -o -q StreamBoxTV.apk 'lib/arm64-v8a/*' -d /tmp/libs
+          bad=0
+          for f in /tmp/libs/lib/arm64-v8a/*.so; do
+            a=$(readelf -lW "$f" | awk '/LOAD/{print $NF}' | sort -u | head -1)
+            if [ $((a)) -lt 16384 ]; then echo "::error::$(basename $f) is not 16 KB aligned ($a)"; bad=1; else echo "$(basename $f): $a OK"; fi
+          done
+          [ $bad -eq 0 ]
       - name: Checksum for the in-app updater
         run: sha256sum StreamBoxTV.apk > StreamBoxTV.apk.sha256
       - name: Remove the key from the runner
