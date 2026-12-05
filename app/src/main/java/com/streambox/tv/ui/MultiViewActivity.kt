@@ -49,6 +49,11 @@ class MultiViewActivity : AppCompatActivity() {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         count = if (intent.getIntExtra(EXTRA_COUNT, 2) >= 4) 4 else 2
+        // Four video decoders at once can run a ≈ 2 GB TV out of memory: low-memory mode shows two.
+        if (count == 4 && com.streambox.tv.data.PlaybackTuning.lowRam(this)) {
+            count = 2
+            android.widget.Toast.makeText(this, Tr.s("Low-memory mode: showing 2 screens"), android.widget.Toast.LENGTH_LONG).show()
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF000000.toInt())

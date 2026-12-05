@@ -48,7 +48,7 @@ fun ImageView.loadUrl(url: String?, onFail: (() -> Unit)? = null) {
         setImageResource(R.drawable.placeholder)
     } else {
         load(url) {
-            crossfade(!com.streambox.tv.data.Prefs.lightMode)
+            crossfade(!com.streambox.tv.data.Prefs.lightActive)
             placeholder(R.drawable.placeholder)
             error(R.drawable.placeholder)
             if (onFail != null) listener(onError = { _, _ -> onFail() })

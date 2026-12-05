@@ -10,7 +10,12 @@ class App : Application(), coil.ImageLoaderFactory {
         .respectCacheHeaders(false)
         .allowRgb565(true)
         .crossfade(false)
-        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.15).build() }
+        // Low-memory mode (≈ 2 GB TVs): half the picture cache, so playback keeps the memory it needs.
+        .memoryCache {
+            coil.memory.MemoryCache.Builder(this)
+                .maxSizePercent(if (com.streambox.tv.data.PlaybackTuning.lowRam(this)) 0.08 else 0.15)
+                .build()
+        }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(200L * 1024 * 1024).build() }
         .build()
 
@@ -18,9 +23,17 @@ class App : Application(), coil.ImageLoaderFactory {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
+        val runningLow = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW &&
+            level < android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        // While playing: the player keeps a shorter buffer for a while (see AdaptiveLoadControl).
+        if (runningLow) com.streambox.tv.data.PlaybackTuning.onMemoryPressure()
+        @Suppress("DEPRECATION")
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
             try { coil.Coil.imageLoader(this).memoryCache?.clear() } catch (_: Throwable) {}
-            com.streambox.tv.data.Repo.trimCaches(heavy = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+            com.streambox.tv.data.Repo.trimCaches(
+                heavy = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                    com.streambox.tv.data.PlaybackTuning.lowRam(this)
+            )
         }
     }
 
@@ -28,6 +41,7 @@ class App : Application(), coil.ImageLoaderFactory {
         super.onCreate()
         com.streambox.tv.data.CrashReporter.install(this)
         Prefs.init(this)
+        com.streambox.tv.data.PlaybackTuning.init(this)
         com.streambox.tv.data.Reminders.init(this)
         com.streambox.tv.ui.Tr.init(this)
         com.streambox.tv.data.Downloads.recover(this)

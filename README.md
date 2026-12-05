@@ -18,13 +18,13 @@ Open the link in Downloader (or any browser) on the TV. Inside the app, updates 
 | Live TV | Categories, logos, now/next, quality variants collapsed into one channel, number keys, last channel, multi-screen (2 / 4), pause live TV, catch-up, reminders, recording |
 | Movies & series | Details, cast (press an actor to see their films and series), trailers, film copies, collections, resume, next-episode countdown, **automatic intro detection** from two downloaded episodes |
 | Search | Channels, movies, series and actors at once; sound-alike matching across Arabic and Latin spelling; voice search |
-| Player | HLS / TS / DASH / MP4 / MKV with automatic format detection, quality and format failover, freeze watchdog, Stream Doctor, audio and subtitle choice, subtitle timing, picture modes, fit modes, match frame rate, even volume, stereo downmix for car audio, PiP, touch gestures |
+| Player | HLS / TS / DASH / MP4 / MKV with automatic format detection, quality and format failover, freeze watchdog, **smart reconnect** (waits while the internet is down, reconnects at once when Wi-Fi / Ethernet / hotspot changes, keeps retrying live TV in the background), **smart buffer** that learns how steady each connection is, Stream Doctor, audio and subtitle choice, subtitle timing, picture modes, fit modes, match frame rate, even volume, stereo downmix for car audio, PiP, touch gestures |
 | Downloads | Films and single episodes or whole seasons, HLS downloads (parallel, AES-128, resume), speed limit, TV or USB storage (falls back to the TV if the drive is unplugged), delete many at once |
 | Network Center | Full check, speed test, **26 DNS choices** including "Best for my provider" (tests every DNS with a real login), custom DNS / DoH, mobile data limit |
 | Free VPN | Optional Cloudflare WARP tunnel for StreamBox only (when a provider blocks your home connection); 12 entry points, health colour on the shield (green / orange / red), off by default |
 | Look | Dark glass theme, colour themes, light mode, true black, text size, **screen zoom** (75–100 %), poster size, full Arabic (right-to-left) |
 | Settings | Grouped in sections with search; backup & restore to phone or USB |
-| Reliability | Crash, ANR and native-exit reports (About → Problem report, sent only if you choose), memory trimming for very large catalogues, automatic tests on every build |
+| Reliability | Crash, ANR and native-exit reports (About → Problem report, sent only if you choose), memory trimming for very large catalogues, **low-memory mode** for ≈ 2 GB TVs (automatic), automatic tests on every build |
 
 ## Remote control
 

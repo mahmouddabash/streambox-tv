@@ -326,7 +326,21 @@ object Net {
         return meteredNow
     }
 
+    /**
+     * The TV moved to another connection (Wi-Fi ⇄ Ethernet ⇄ hotspot, or back online): connections
+     * opened on the old one are dead even when they look open, and its DNS answers may not fit.
+     * Drop them so the next request starts fresh.
+     */
+    fun onNetworkChanged() {
+        FallbackDns.clear()
+        FallbackDns.forgetFailures()
+        meteredAt = 0L
+        try { client.connectionPool.evictAll() } catch (_: Exception) {}
+        try { bootstrap.connectionPool.evictAll() } catch (_: Exception) {}
+    }
+
     private object FallbackDns : Dns {
+        fun forgetFailures() { systemFailedAt = 0L }
         fun clear() = cache.clear()
 
         private const val TTL = 10 * 60_000L

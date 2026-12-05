@@ -8,6 +8,7 @@ import org.json.JSONObject
 /** All persistent state: profiles, settings, favourites, locks, resume positions. */
 object Prefs {
     private lateinit var sp: SharedPreferences
+    @Volatile private var appContext: Context? = null
 
     const val FAV_LIVE = "live"
     const val FAV_VOD = "vod"
@@ -15,6 +16,7 @@ object Prefs {
 
     fun init(context: Context) {
         sp = context.applicationContext.getSharedPreferences("streambox", Context.MODE_PRIVATE)
+        appContext = context.applicationContext
         // Everyone on plain "Automatic" moves once to the new provider-tested DNS.
         if (!sp.getBoolean("dnsBestMigrated", false)) {
             val e = sp.edit().putBoolean("dnsBestMigrated", true)
@@ -815,6 +817,22 @@ object Prefs {
     var lightMode: Boolean
         get() = sp.getBoolean("lightMode", false)
         set(v) = sp.edit().putBoolean("lightMode", v).apply()
+
+    /** Low-memory mode: 0 = automatic (on for ≈ 2 GB devices), 1 = always on, 2 = off. */
+    var lowRamMode: Int
+        get() = sp.getInt("lowRamMode", 0)
+        set(v) = sp.edit().putInt("lowRamMode", v).apply()
+
+    /** Light mode as chosen, or switched on by low-memory mode (no fades, no picture filter). */
+    val lightActive: Boolean
+        get() = lightMode || (appContext?.let { PlaybackTuning.lowRam(it) } ?: false)
+
+    /** Smart buffer: how often playback stalled on each kind of connection (see [PlaybackTuning]). */
+    fun stallScore(network: String): Float = sp.getFloat("stall_$network", 0f)
+
+    fun setStallScore(network: String, score: Float) {
+        sp.edit().putFloat("stall_$network", score).apply()
+    }
 
     /** Text size: 0 small, 1 normal, 2 large, 3 extra large. */
     var textSize: Int

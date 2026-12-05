@@ -427,7 +427,9 @@ class PlayerActivity : AppCompatActivity() {
     private var previewRetriever: android.media.MediaMetadataRetriever? = null
     private var previewView: android.widget.ImageView? = null
     private var previewJob: kotlinx.coroutines.Job? = null
-    private val previewCache = android.util.LruCache<Long, android.graphics.Bitmap>(40)
+    private val previewCache by lazy {
+        android.util.LruCache<Long, android.graphics.Bitmap>(if (com.streambox.tv.data.PlaybackTuning.lowRam(this)) 12 else 40)
+    }
 
     /** The file behind the current video when it is on this device, else null. */
     private fun localVideoPath(): String? {
@@ -521,6 +523,118 @@ class PlayerActivity : AppCompatActivity() {
         flash("⟲  30 s   •   " + Tr.s("Back to live in the menu"))
     }
 
+    // ---------------------------------------------------------------- Smart reconnect
+    // Follows the TV's connection: when it drops we wait instead of failing, and when it comes back
+    // or switches (Wi-Fi ⇄ Ethernet ⇄ phone hotspot) we reconnect at once on the new connection.
+    private var netCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private var currentNet: android.net.Network? = null
+    private var offline = false
+    /** Playback reached READY since the last load (buffering after that is a real stall). */
+    private var wasReady = false
+    /** Last seek / load: buffering shortly after it is expected, not a stall. */
+    private var lastJumpAt = 0L
+    /** Smooth playing time since the last stall. */
+    private var smoothMs = 0L
+    private var slowRetries = 0
+
+    private val networkSettled = Runnable { reconnectOnNewNetwork() }
+    private val slowRetry = Runnable {
+        if (!failed || offline || player == null) return@Runnable
+        slowRetries++
+        failed = false
+        retries = RETRY_DELAYS_MS.size // a single attempt; if it fails, wait another 30 s
+        triedVariants.clear()
+        load(attemptUrl, attemptMime)
+    }
+
+    private fun hasNetwork(): Boolean = try {
+        getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null
+    } catch (_: Exception) {
+        true
+    }
+
+    private fun showOffline() {
+        if (failed) return
+        errorView.text = "No internet connection. Playback continues by itself when it's back."
+        errorView.visibility = View.VISIBLE
+    }
+
+    private fun watchNetwork() {
+        if (netCallback != null) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        currentNet = cm.activeNetwork
+        offline = currentNet == null
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                handler.post { networkAvailable(network) }
+            }
+
+            override fun onLost(network: android.net.Network) {
+                handler.post {
+                    // Another connection usually takes over within a moment; only then are we offline.
+                    if (network == currentNet) handler.postDelayed({ checkStillOnline() }, 1_500L)
+                }
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(cb)
+            netCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unwatchNetwork() {
+        val cb = netCallback ?: return
+        netCallback = null
+        try { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } catch (_: Exception) {}
+    }
+
+    private fun networkAvailable(network: android.net.Network) {
+        if (network == currentNet && !offline) return // the connection we already use
+        val wasOffline = offline
+        val switched = currentNet != null && network != currentNet
+        currentNet = network
+        offline = false
+        if (wasOffline || switched) {
+            // Give the new connection a moment (address, DNS) before reconnecting.
+            handler.removeCallbacks(networkSettled)
+            handler.postDelayed(networkSettled, 1_500L)
+        }
+    }
+
+    private fun checkStillOnline() {
+        if (netCallback == null) return
+        val now = try { getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork } catch (_: Exception) { null }
+        if (now == null) {
+            offline = true
+            currentNet = null
+            handler.removeCallbacks(retry)
+            handler.removeCallbacks(networkSettled)
+            com.streambox.tv.data.CrashReporter.note("network lost")
+            if (player?.isPlaying != true) showOffline()
+        } else if (now != currentNet) {
+            networkAvailable(now)
+        }
+    }
+
+    private fun reconnectOnNewNetwork() {
+        com.streambox.tv.data.Net.onNetworkChanged()
+        com.streambox.tv.data.PlaybackTuning.refreshNetwork()
+        val p = player ?: return
+        if (offline || items.isEmpty() || localPlaying || attemptUrl.startsWith("file")) return
+        if (!p.playWhenReady && !failed) return // paused by the viewer: reconnects when they press play
+        com.streambox.tv.data.CrashReporter.note("network changed: reconnect on " + com.streambox.tv.data.PlaybackTuning.networkLabel)
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(slowRetry)
+        retries = 0
+        stallReconnects = 0
+        failed = false
+        errorView.text = "Connection changed. Reconnecting…"
+        errorView.visibility = View.VISIBLE
+        // Rebuilt, so the buffer and the data saver match the new connection.
+        rebuildPlayer()
+    }
+
     // ---------------------------------------------------------------- Freeze watchdog
     // Some IPTV servers stop sending data without closing the connection: the picture freezes or
     // spins forever with no error. Every 3 s we check; if nothing moves we reconnect on our own.
@@ -530,16 +644,35 @@ class PlayerActivity : AppCompatActivity() {
     private val watchdog = object : Runnable {
         override fun run() {
             val p = player ?: return
+            // Safety net: the connection is back but Android sent no "new network" event
+            // (same Wi-Fi came back): reconnect anyway.
+            if (offline) {
+                val now = try { getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork } catch (_: Exception) { null }
+                if (now != null) networkAvailable(now)
+            }
             if (p.playWhenReady && !failed) {
                 val buffering = p.playbackState == Player.STATE_BUFFERING
                 val frozen = p.playbackState == Player.STATE_READY && p.isPlaying && p.currentPosition == lastPos
-                stuckMs = if (buffering || frozen) stuckMs + 3000 else 0
-                if (stuckMs >= (if (buffering) 15_000 else 9_000)) {
+                if (offline && (buffering || p.playbackState == Player.STATE_IDLE)) {
+                    // No internet: nothing to reconnect to yet, so don't use up the attempts.
                     stuckMs = 0
-                    reconnectFrozen()
+                    showOffline()
+                } else {
+                    stuckMs = if (buffering || frozen) stuckMs + 3000 else 0
+                    if (stuckMs >= (if (buffering) 15_000 else 9_000)) {
+                        stuckMs = 0
+                        reconnectFrozen(countStall = frozen)
+                    }
                 }
             } else stuckMs = 0
             lastPos = p.currentPosition
+            // Smart buffer: smooth playback slowly earns back a shorter wait; after two minutes
+            // without trouble the reconnect budget is full again (long sessions never run out).
+            if (p.isPlaying && p.playbackState == Player.STATE_READY) {
+                com.streambox.tv.data.PlaybackTuning.onSmooth(3000)
+                smoothMs += 3000
+                if (smoothMs >= 120_000L && stallReconnects > 0) stallReconnects = 0
+            }
             if (p.isPlaying) checkKidsTime(3000)
             // Viewing stats (Settings → Viewing stats).
             if (p.isPlaying && items.isNotEmpty()) {
@@ -612,10 +745,15 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun reconnectFrozen() {
+    private fun reconnectFrozen(countStall: Boolean) {
         val p = player ?: return
-        if (stallReconnects >= 4) return
+        if (offline) return
+        if (countStall) com.streambox.tv.data.PlaybackTuning.onStall()
+        smoothMs = 0L
+        if (stallReconnects >= 8) return
         stallReconnects++
+        // Keeps freezing: the same link is not getting better, try the other stream type / quality.
+        if (stallReconnects >= 3 && current.isLive && (tryOtherFormat() || tryOtherQuality())) return
         errorView.text = "The picture stopped. Reconnecting…"
         errorView.visibility = View.VISIBLE
         startPos = if (current.isLive) 0L else p.currentPosition
@@ -783,7 +921,10 @@ class PlayerActivity : AppCompatActivity() {
             "Network    " + mbps(bandwidthBps),
             "Buffer     " + String.format(java.util.Locale.US, "%.1f s", p.totalBufferedDuration / 1000.0),
             "Dropped    $droppedFrames frames",
-            "Reconnects ${retries + stallReconnects}"
+            "Reconnects ${retries + stallReconnects}",
+            "Smart buf  " + com.streambox.tv.data.PlaybackTuning.describe() +
+                (if (com.streambox.tv.data.PlaybackTuning.lowRam(this)) "  •  low-memory mode" else "") +
+                (if (offline) "  •  offline" else "")
         )
         statsView?.text = lines.joinToString("\n")
     }
@@ -854,6 +995,7 @@ class PlayerActivity : AppCompatActivity() {
         createPlayer()
         startItem(resume = !fromStart)
         scheduleSleep()
+        watchNetwork()
     }
 
     override fun onDestroy() {
@@ -923,6 +1065,7 @@ class PlayerActivity : AppCompatActivity() {
             finish()
         }
         handler.removeCallbacksAndMessages(null)
+        unwatchNetwork()
         savePosition()
         // After leaving and coming back, always continue where we were.
         fromStart = false
@@ -966,6 +1109,9 @@ class PlayerActivity : AppCompatActivity() {
         probeJob?.cancel()
         errorView.visibility = View.GONE
         handler.removeCallbacks(retry)
+        handler.removeCallbacks(slowRetry)
+        slowRetries = 0
+        smoothMs = 0L
 
         playerView.useController = !item.isLive
         startPos = if (resume && !item.isLive) Prefs.position(item.key) else 0L
@@ -982,6 +1128,8 @@ class PlayerActivity : AppCompatActivity() {
         val p = player ?: return
         attemptUrl = url
         attemptMime = mimeType
+        wasReady = false
+        lastJumpAt = android.os.SystemClock.elapsedRealtime()
         com.streambox.tv.data.CrashReporter.note("play " + (current?.title ?: "?") + " [" + (mimeType ?: url.substringAfterLast('.').take(5)) +
             (if (url.startsWith("file")) ", downloaded" else "") + (if (com.streambox.tv.data.Prefs.vpnOn) ", VPN" else "") + "]")
         val item = PlayerFactory.mediaItem(url, mimeType)
@@ -1122,6 +1270,13 @@ class PlayerActivity : AppCompatActivity() {
             if (item.isLive) "▲▼ = other channel     Back = return" else "Back = return"
         errorView.visibility = View.VISIBLE
         playerView.hideController()
+        // Live TV that dropped (not a format problem): keep trying quietly every 30 s for a while,
+        // so the channel comes back by itself when the provider or the connection recovers.
+        if (item.isLive && error.errorCode in 1000..2999 && slowRetries < 20) {
+            errorView.append("\n\n" + Tr.s("Trying again by itself every 30 s…"))
+            handler.removeCallbacks(slowRetry)
+            handler.postDelayed(slowRetry, 30_000L)
+        }
     }
 
     private fun openExternal() {
@@ -1601,6 +1756,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) lastJumpAt = android.os.SystemClock.elapsedRealtime()
             if (reason == Player.DISCONTINUITY_REASON_SEEK && !aligning && !current.isLive) {
                 seekTargetMs = newPosition.positionMs
                 watchSeek = true
@@ -1609,8 +1765,21 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_BUFFERING) {
+                // Ran out of video while playing (not just after a seek, a channel change or a reconnect).
+                val p = player
+                if (wasReady && p != null && p.playWhenReady && !offline &&
+                    android.os.SystemClock.elapsedRealtime() - lastJumpAt > 3_000L
+                ) {
+                    com.streambox.tv.data.PlaybackTuning.onStall()
+                    smoothMs = 0L
+                }
+            }
             if (state == Player.STATE_READY) {
+                wasReady = true
                 retries = 0
+                slowRetries = 0
+                handler.removeCallbacks(slowRetry)
                 failed = false
                 errorView.visibility = View.GONE
                 // The other stream type worked for this channel: use it straight away next time.
@@ -1645,15 +1814,23 @@ class PlayerActivity : AppCompatActivity() {
                 recover(error)
             } else if (isParsingError(error)) {
                 fail(error)
+            } else if ((item.isLive || error.errorCode in 2000..2999) && (offline || !hasNetwork())) {
+                // No internet at all: wait for it (the network watcher reconnects as soon as it is back)
+                // instead of using up the attempts or switching the stream type for nothing.
+                offline = true
+                showOffline()
             } else if (item.isLive && !triedAltExt &&
                 (error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS || retries >= 2) && tryOtherFormat()
             ) {
                 // handled: trying the channel's other stream type (TS ⇄ HLS)
-            } else if ((item.isLive || error.errorCode in 2000..2999) && retries < 5) {
+            } else if ((item.isLive || error.errorCode in 2000..2999) && retries < RETRY_DELAYS_MS.size) {
+                // Quick at first, then further apart: short drop-outs recover in a second, longer
+                // ones (a tunnel, a router restart) get about a minute before we give up.
+                val delay = RETRY_DELAYS_MS[retries]
                 retries++
-                errorView.text = "Connection lost. Reconnecting… ($retries/5)"
+                errorView.text = "Connection lost. Reconnecting… ($retries/${RETRY_DELAYS_MS.size})"
                 errorView.visibility = View.VISIBLE
-                handler.postDelayed(retry, 2500)
+                handler.postDelayed(retry, delay)
             } else {
                 fail(error)
             }
@@ -2288,6 +2465,9 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_FROM_START = "fromStart"
+
+        /** Waits between reconnect attempts after a drop (about a minute in total). */
+        private val RETRY_DELAYS_MS = longArrayOf(1_000, 2_000, 4_000, 8_000, 15_000, 30_000)
         private var active: java.lang.ref.WeakReference<PlayerActivity>? = null
     }
 }

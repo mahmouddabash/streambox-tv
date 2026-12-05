@@ -124,21 +124,30 @@ object PlayerFactory {
             .setInitialBitrateEstimate(25_000_000L)
             .build()
         // Buffer sized to the device and the connection: low-memory TVs keep a byte limit (a 4K
-        // stream could otherwise fill the memory), slower links (the VPN, mobile data) buffer more
-        // before starting again after a stall, fast devices keep a long buffer against cut-outs.
+        // stream could otherwise fill the memory) and a shorter buffer; fast devices keep a long
+        // buffer against cut-outs. How long to wait before starting (and after a stall) is learned
+        // per connection by the smart buffer (see PlaybackTuning / AdaptiveLoadControl).
         val am = context.getSystemService(android.app.ActivityManager::class.java)
-        val lowRam = (am?.isLowRamDevice == true) || (am?.memoryClass ?: 256) <= 192
-        val slowLink = com.streambox.tv.data.Prefs.vpnOn || com.streambox.tv.data.Net.isMobileData(context)
-        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+        val smallHeap = (am?.memoryClass ?: 256) <= 192
+        val lowRam = com.streambox.tv.data.PlaybackTuning.lowRam(context) || (smallHeap && Prefs.lowRamMode != 2)
+        val lowRamMode = com.streambox.tv.data.PlaybackTuning.lowRam(context)
+        com.streambox.tv.data.PlaybackTuning.refreshNetwork()
+        val targetBytes = when {
+            lowRamMode -> 32 * 1024 * 1024
+            lowRam -> 48 * 1024 * 1024
+            else -> 160 * 1024 * 1024
+        }
+        val baseLoad = androidx.media3.exoplayer.DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ if (lowRam) 20_000 else 30_000,
-                /* maxBufferMs = */ if (lowRam) 40_000 else 60_000,
-                /* bufferForPlaybackMs = */ if (slowLink) 2_000 else 1_000,
-                /* bufferForPlaybackAfterRebufferMs = */ if (slowLink) 4_000 else 1_500
+                /* minBufferMs = */ if (lowRamMode) 15_000 else if (lowRam) 20_000 else 30_000,
+                /* maxBufferMs = */ if (lowRamMode) 30_000 else if (lowRam) 40_000 else 60_000,
+                /* bufferForPlaybackMs = */ AdaptiveLoadControl.START_MS,
+                /* bufferForPlaybackAfterRebufferMs = */ AdaptiveLoadControl.REBUFFER_MS
             )
-            .setTargetBufferBytes(if (lowRam) 48 * 1024 * 1024 else 160 * 1024 * 1024)
+            .setTargetBufferBytes(targetBytes)
             .setPrioritizeTimeOverSizeThresholds(!lowRam)
             .build()
+        val loadControl = AdaptiveLoadControl(baseLoad, targetBytes)
         // Seeking inside .ts files (and other streams without an index) uses the bitrate instead of failing.
         val extractors = androidx.media3.extractor.DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
@@ -196,7 +205,7 @@ object PlayerFactory {
     fun effects(): List<androidx.media3.common.Effect> {
         val mode = PictureMode.of(Prefs.pictureMode)
         // Light mode (slow devices): never run the picture filter.
-        return if (mode == PictureMode.OFF || Prefs.lightMode) emptyList() else listOf(PictureEffect(mode))
+        return if (mode == PictureMode.OFF || Prefs.lightActive) emptyList() else listOf(PictureEffect(mode))
     }
 
     /** [mimeType] forces the format (used when probing found the server sends something else). */

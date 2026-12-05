@@ -80,7 +80,7 @@ class SettingsActivity : AppCompatActivity() {
     private val sections = linkedMapOf(
         "Playback" to setOf("Stereo sound", "Audio decoding", "Picture mode", "Video quality", "Player", "Audio language", "Subtitles",
             "Subtitle style", "Subtitle languages (online)", "OpenSubtitles API key", "Even volume", "Match frame rate", "Skip intro", "Find intros automatically",
-            "Resume where I left off", "Picture-in-picture on Home button"),
+            "Resume where I left off", "Picture-in-picture on Home button", "Smart buffer"),
         "Live TV" to setOf("Live stream format", "Channel preview in Live TV", "TV guide time shift", "Refresh channel list automatically",
             "Channel manager", "Channel qualities", "Pause live TV on any channel", "Start with the last channel", "Number buttons", "Time format"),
         "Movies and series" to setOf("TMDB API key", "Film copies", "Hidden titles", "Clear resume positions"),
@@ -88,7 +88,7 @@ class SettingsActivity : AppCompatActivity() {
             "Download speed limit", "Download location"),
         "Family" to setOf("Viewers", "Parental control", "Viewing stats"),
         "Network" to setOf("Network Center", "Picture quality and data", "Player identity (User-Agent)", "Phone remote", "Fast start"),
-        "Look" to setOf("Language", "Theme colour", "True-black background", "Light mode for slow devices", "Text size", "Screen zoom", "Poster size",
+        "Look" to setOf("Language", "Theme colour", "True-black background", "Light mode for slow devices", "Low-memory mode", "Text size", "Screen zoom", "Poster size",
             "Night mode", "Device type"),
         "App" to emptySet()
     )
@@ -257,8 +257,30 @@ class SettingsActivity : AppCompatActivity() {
             Prefs.oledBlack = !Prefs.oledBlack
             recreate()
         })
-        rows.add(Row("Light mode for slow devices", if (Prefs.lightMode) "On: no fades or picture effects" else "Off") {
+        rows.add(Row("Light mode for slow devices", when {
+            Prefs.lightMode -> "On: no fades or picture effects"
+            Prefs.lightActive -> "On through low-memory mode"
+            else -> "Off"
+        }) {
             Prefs.lightMode = !Prefs.lightMode
+            refresh()
+        })
+        val tuning = com.streambox.tv.data.PlaybackTuning
+        val ramOpts = arrayOf("Auto (on for TVs with about 2 GB or less)", "Always on", "Off")
+        val ramMode = Prefs.lowRamMode.coerceIn(0, 2)
+        val ramGb = String.format(java.util.Locale.US, "%.1f GB", tuning.totalRamMb(this) / 1024.0)
+        rows.add(Row("Low-memory mode",
+            ramOpts[ramMode] + "   •   " +
+                (if (tuning.lowRam(this)) "On: smaller buffer, no picture effects, at most 2 screens at once" else "Off") +
+                "   •   " + Tr.s("This device: {}").replace("{}", ramGb)
+        ) {
+            choose("Low-memory mode", ramOpts, ramMode) {
+                Prefs.lowRamMode = it
+                refresh()
+            }
+        })
+        rows.add(Row("Smart buffer", tuning.describe() + "   •   " + "learns how steady each connection is (OK = start over)") {
+            tuning.reset()
             refresh()
         })
         val sizes = arrayOf("Small", "Normal", "Large", "Extra large")

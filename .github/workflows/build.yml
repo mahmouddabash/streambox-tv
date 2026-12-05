@@ -2,7 +2,9 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    # main = normal release ("latest", offered by the in-app updater).
+    # beta/* = test build published as a pre-release: it never becomes "latest".
+    branches: [main, 'beta/**']
   workflow_dispatch:
 
 permissions:
@@ -75,9 +77,10 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: StreamBox TV build ${{ github.run_number }}
+          name: StreamBox TV build ${{ github.run_number }}${{ github.ref != 'refs/heads/main' && ' (test)' || '' }}
           body_path: notes.md
+          prerelease: ${{ github.ref != 'refs/heads/main' }}
           files: |
             StreamBoxTV.apk
             StreamBoxTV.apk.sha256
-          make_latest: true
+          make_latest: ${{ github.ref == 'refs/heads/main' }}
