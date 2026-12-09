@@ -555,7 +555,10 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun showOffline() {
         if (failed) return
-        errorView.text = "No internet connection. Playback continues by itself when it's back."
+        // Just opened or the TV just woke up: the Wi-Fi is usually still connecting, so say so
+        // calmly instead of showing it as a problem.
+        errorView.text = if (!wasReady) "Waiting for the connection…"
+        else "No internet connection. Playback continues by itself when it's back."
         errorView.visibility = View.VISIBLE
     }
 

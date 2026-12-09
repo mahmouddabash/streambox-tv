@@ -64,6 +64,7 @@ object CrashReporter {
             previous?.uncaughtException(thread, e)
         }
         recordSilentExits(app)
+        watchScreen(app)
         // Breadcrumbs: which screen was open, so a report shows where it happened.
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityCreated(a: Activity, b: android.os.Bundle?) = note("open " + a.javaClass.simpleName)
@@ -74,6 +75,47 @@ object CrashReporter {
             override fun onActivitySaveInstanceState(a: Activity, b: android.os.Bundle) {}
             override fun onActivityDestroyed(a: Activity) {}
         })
+    }
+
+    /**
+     * Remembers when the screen went off and on. A TV going to standby (power button) closes apps
+     * on its own; those closes are not faults and must not show "StreamBox closed unexpectedly".
+     * Saved to disk because the process is usually gone by the next start.
+     */
+    private fun watchScreen(app: Application) {
+        val sp = app.getSharedPreferences("streambox_crash", 0)
+        // The app is starting, so the screen is on now (checked after the old exits were read).
+        sp.edit().putLong("screenOnAt", System.currentTimeMillis()).apply()
+        try {
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(app, object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+                    val key = if (i.action == android.content.Intent.ACTION_SCREEN_OFF) "screenOffAt" else "screenOnAt"
+                    sp.edit().putLong(key, System.currentTimeMillis()).apply()
+                    note(if (key == "screenOffAt") "screen off" else "screen on")
+                }
+            }, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /**
+     * True when Android closed the app for its own reasons rather than because of a fault:
+     * the TV was in standby (screen off), or the app was killed from outside (SIGKILL / SIGTERM),
+     * or it was closed for memory / resources while it was not on screen.
+     */
+    @androidx.annotation.RequiresApi(30)
+    private fun closedBySystem(info: android.app.ApplicationExitInfo, offAt: Long, onAt: Long): Boolean {
+        if (offAt > onAt && info.timestamp >= offAt) return true
+        val reason = info.reason
+        if (reason == android.app.ApplicationExitInfo.REASON_SIGNALED && (info.status == 9 || info.status == 15)) return true
+        val offScreen = info.importance > android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+        return offScreen && (reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY ||
+            reason == android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE ||
+            reason == android.app.ApplicationExitInfo.REASON_SIGNALED)
     }
 
     /**
@@ -90,7 +132,14 @@ object CrashReporter {
             if (infos.isEmpty()) return
             sp.edit().putLong("seenExit", infos.maxOf { it.timestamp }).apply()
             val steps = recentSteps()
+            val offAt = sp.getLong("screenOffAt", 0L)
+            val onAt = sp.getLong("screenOnAt", 0L)
             for (info in infos.sortedBy { it.timestamp }) {
+                // TV switched off / app closed by Android itself: not a problem to report.
+                if (info.reason != android.app.ApplicationExitInfo.REASON_CRASH &&
+                    info.reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE &&
+                    closedBySystem(info, offAt, onAt)
+                ) continue
                 val why = when (info.reason) {
                     android.app.ApplicationExitInfo.REASON_CRASH -> "Crash"
                     android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"

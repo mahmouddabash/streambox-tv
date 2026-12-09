@@ -428,6 +428,7 @@ object Tr {
         "learns how steady each connection is (OK = start over)" to "يتعلّم مدى ثبات كل اتصال (موافق = البدء من جديد)",
         "No internet connection. Playback continues by itself when it's back." to "لا يوجد اتصال بالإنترنت. سيستمر التشغيل تلقائيًا عند عودته.",
         "Connection changed. Reconnecting…" to "تغيّر الاتصال. جارٍ إعادة الاتصال…",
+        "Waiting for the connection…" to "في انتظار الاتصال…",
         "Trying again by itself every 30 s…" to "إعادة المحاولة تلقائيًا كل 30 ث…",
         "Ethernet" to "إيثرنت",
         "Text size" to "حجم النص",
