@@ -127,6 +127,9 @@ object Prefs {
 
     fun addProfile(p: Profile) = saveProfiles(profiles() + p)
 
+    /** Saves changed details of an existing profile (same id: favourites, history and locks stay). */
+    fun updateProfile(p: Profile) = saveProfiles(profiles().map { if (it.id == p.id) p else it })
+
     fun deleteProfile(id: String) {
         saveProfiles(profiles().filter { it.id != id })
         val e = sp.edit()

@@ -157,7 +157,8 @@ a{color:#2f9bff;} p{color:#9aa7bd;line-height:1.5;}
     private fun esc(s: String?) = (s ?: "").replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
 
     private fun formPage(v: Map<String, String>): String = page(
-        "Add a profile to your TV",
+        // Editing on the TV: the phone shows that profile's current details to change.
+        if (v["mode"] == "edit") "Edit your TV profile" else "Add a profile to your TV",
         """<form method="post" action="/$token" autocomplete="off">
 <label>Type</label>
 <select name="type" id="type" onchange="sw()">
@@ -174,7 +175,7 @@ a{color:#2f9bff;} p{color:#9aa7bd;line-height:1.5;}
 <label>Playlist URL</label><input name="m3u" inputmode="url" autocapitalize="none" placeholder="http://...m3u" value="${esc(v["m3u"])}">
 <label>EPG URL (optional)</label><input name="epg" inputmode="url" autocapitalize="none" value="${esc(v["epg"])}">
 </div>
-<button type="submit">Send to TV</button>
+<button type="submit">${if (v["mode"] == "edit") "Save changes on TV" else "Send to TV"}</button>
 </form>
 <p>Your details go straight to the TV over your home network. Nothing is sent anywhere else.</p>
 <script>

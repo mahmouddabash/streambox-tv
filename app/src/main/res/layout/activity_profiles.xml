@@ -55,7 +55,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:text="Hold OK on a profile to delete it. This app is a player only and contains no channels."
+        android:text="Hold OK on a profile to edit or delete it. This app is a player only and contains no channels."
         android:textColor="@color/text_dim"
         android:textSize="13sp" />
 </LinearLayout>

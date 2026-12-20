@@ -29,12 +29,29 @@ class AddProfileActivity : AppCompatActivity() {
     private var pairing: PairingServer? = null
     private var saving = false
 
+    /** The profile being edited (opened with [EXTRA_EDIT]); null when adding a new one. */
+    private var editing: Profile? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_add_profile)
         findViewById<android.widget.CheckBox>(R.id.useVpn).isChecked = false
-        // Sample provider address; type your own username and password.
-        if (text(R.id.server).isBlank()) setText(R.id.server, Prefs.sampleServer.substringAfter("://"))
+        editing = intent.getStringExtra(EXTRA_EDIT)?.let { id -> Prefs.profiles().firstOrNull { it.id == id } }
+        // The built-in profile keeps its login hidden: it can only be renamed (from the profile list).
+        if (Prefs.isProtected(editing)) editing = null
+        val e = editing
+        if (e != null) {
+            findViewById<TextView>(R.id.title).text = Tr.s("Edit profile")
+            setText(R.id.name, e.name)
+            setText(R.id.server, e.server)
+            setText(R.id.username, e.username)
+            setText(R.id.password, e.password)
+            setText(R.id.m3uUrl, e.m3uUrl)
+            setText(R.id.epgUrl, e.epgUrl)
+        } else if (text(R.id.server).isBlank()) {
+            // Sample provider address; type your own username and password.
+            setText(R.id.server, Prefs.sampleServer.substringAfter("://"))
+        }
         status = findViewById(R.id.status)
         btnSave = findViewById(R.id.btnSave)
 
@@ -52,7 +69,7 @@ class AddProfileActivity : AppCompatActivity() {
         }
         tabX.setOnClickListener { showTab(true) }
         tabM.setOnClickListener { showTab(false) }
-        showTab(true)
+        showTab(editing?.isXtream ?: true)
 
         findViewById<Button>(R.id.btnCancel).setOnClickListener { finish() }
         btnSave.setOnClickListener { save() }
@@ -99,6 +116,7 @@ class AddProfileActivity : AppCompatActivity() {
         runOnUiThread {
             try {
                 out["type"] = if (findViewById<View>(R.id.m3uFields).visibility == View.VISIBLE) "m3u" else "xtream"
+                if (editing != null) out["mode"] = "edit"
                 out["name"] = text(R.id.name)
                 out["server"] = text(R.id.server)
                 out["username"] = text(R.id.username)
@@ -122,14 +140,16 @@ class AddProfileActivity : AppCompatActivity() {
         if (saving || isFinishing) return
         val isXtream = form["type"] != "m3u"
         showTab(isXtream)
-        keepOrSet(R.id.name, form["name"])
+        // Editing: the phone showed the current details, so an optional field left empty was
+        // cleared on purpose. Adding: an empty field keeps what's typed on the TV.
+        if (editing != null) setText(R.id.name, form["name"]?.trim()) else keepOrSet(R.id.name, form["name"])
         if (isXtream) {
             keepOrSet(R.id.server, form["server"])
             keepOrSet(R.id.username, form["username"])
             keepOrSet(R.id.password, form["password"])
         } else {
             keepOrSet(R.id.m3uUrl, form["m3u"])
-            keepOrSet(R.id.epgUrl, form["epg"])
+            if (editing != null) setText(R.id.epgUrl, form["epg"]?.trim()) else keepOrSet(R.id.epgUrl, form["epg"])
         }
         toast("Details received from your phone")
         save()
@@ -148,7 +168,7 @@ class AddProfileActivity : AppCompatActivity() {
                 return
             }
             Profile(
-                id = UUID.randomUUID().toString().take(8),
+                id = editing?.id ?: UUID.randomUUID().toString().take(8),
                 name = name.ifEmpty { user },
                 type = Profile.TYPE_XTREAM,
                 server = server,
@@ -162,7 +182,7 @@ class AddProfileActivity : AppCompatActivity() {
                 return
             }
             Profile(
-                id = UUID.randomUUID().toString().take(8),
+                id = editing?.id ?: UUID.randomUUID().toString().take(8),
                 name = name.ifEmpty { "My playlist" },
                 type = Profile.TYPE_M3U,
                 m3uUrl = url,
@@ -181,6 +201,18 @@ class AddProfileActivity : AppCompatActivity() {
             return
         }
         if (!wantVpn && Prefs.vpnOn) vpnSwitch.turnOff()
+        val old = editing
+        // Only the name or the EPG address changed: nothing to check with the provider.
+        if (old != null && profile.type == old.type && profile.server == old.server &&
+            profile.username == old.username && profile.password == old.password && profile.m3uUrl == old.m3uUrl
+        ) {
+            if (profile.epgUrl != old.epgUrl) Repo.clearProfileCache(this, old.id)
+            else if (Repo.profileId == old.id) Repo.profile = profile // new name shows at once
+            Prefs.updateProfile(profile)
+            toast("Profile saved")
+            finish()
+            return
+        }
         btnSave.isEnabled = false
         saving = true
         status.text = if (xtream) "Checking login…" else "Saving…"
@@ -198,7 +230,11 @@ class AddProfileActivity : AppCompatActivity() {
                     if (ok) p = secure else status.text = Tr.s("No HTTPS at this provider: using HTTP…")
                 }
                 if (p === profile || !p.server.startsWith("https://")) Repo.authenticate(p)
-                Prefs.addProfile(p)
+                if (editing != null) {
+                    // New login or playlist: drop the old lists so the new ones load.
+                    Repo.clearProfileCache(this@AddProfileActivity, p.id)
+                    Prefs.updateProfile(p)
+                } else Prefs.addProfile(p)
                 toast(if (Prefs.profilesNotSaved) "This TV can't store logins securely, so it will be asked again next time" else "Profile saved")
                 finish()
             } catch (e: Exception) {
@@ -207,5 +243,10 @@ class AddProfileActivity : AppCompatActivity() {
                 saving = false
             }
         }
+    }
+
+    companion object {
+        /** Profile id to edit instead of adding a new profile. */
+        const val EXTRA_EDIT = "editProfile"
     }
 }

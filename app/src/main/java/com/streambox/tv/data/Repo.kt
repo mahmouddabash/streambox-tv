@@ -215,6 +215,12 @@ object Repo {
     private fun cacheDir(context: Context, p: Profile): File =
         File(context.cacheDir, "data_${p.id}").apply { mkdirs() }
 
+    /** Drops one profile's saved lists (after its login or playlist changed), so they load fresh. */
+    fun clearProfileCache(context: Context, profileId: String) {
+        File(context.cacheDir, "data_$profileId").deleteRecursively()
+        if (profile?.id == profileId) close()
+    }
+
     fun clearCache(context: Context) {
         context.cacheDir.listFiles()?.forEach { if (it.name.startsWith("data_")) it.deleteRecursively() }
         epgCache.clear()

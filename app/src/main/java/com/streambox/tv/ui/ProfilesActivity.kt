@@ -48,7 +48,7 @@ class ProfilesActivity : AppCompatActivity() {
                 }
             },
             onClick = { p, _ -> open(p) },
-            onLongClick = { p, _ -> confirmDelete(p); true }
+            onLongClick = { p, _ -> showActions(p); true }
         )
         val list = findViewById<RecyclerView>(R.id.list)
         list.layoutManager = LinearLayoutManager(this)
@@ -79,6 +79,49 @@ class ProfilesActivity : AppCompatActivity() {
             return
         }
         startActivity(Intent(this, HomeActivity::class.java).putExtra(HomeActivity.EXTRA_PROFILE, p.id))
+    }
+
+    /** Long press (hold OK): change or remove a profile. */
+    private fun showActions(p: Profile) {
+        val protected = Prefs.isProtected(p)
+        val opts = arrayOf(
+            Tr.s(if (protected) "Rename" else "Edit (name, login, playlist)"),
+            Tr.s("Delete")
+        )
+        AlertDialog.Builder(this)
+            .setTitle(p.name)
+            .setItems(opts) { _, w ->
+                when (w) {
+                    0 -> if (protected) Ui.askProfilePassword(this) { rename(p) } else edit(p)
+                    else -> confirmDelete(p)
+                }
+            }
+            .show()
+    }
+
+    private fun edit(p: Profile) {
+        startActivity(Intent(this, AddProfileActivity::class.java).putExtra(AddProfileActivity.EXTRA_EDIT, p.id))
+    }
+
+    /** The built-in profile's login stays hidden: only its name can change. */
+    private fun rename(p: Profile) {
+        val input = android.widget.EditText(this).apply {
+            setText(p.name)
+            setSelection(p.name.length)
+            setSingleLine()
+        }
+        AlertDialog.Builder(this)
+            .setTitle(Tr.s("Rename"))
+            .setView(input)
+            .setPositiveButton(Tr.s("Save")) { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    Prefs.updateProfile(p.copy(name = name))
+                    reload()
+                }
+            }
+            .setNegativeButton(Tr.s("Cancel"), null)
+            .show()
     }
 
     private fun confirmDelete(p: Profile) {
