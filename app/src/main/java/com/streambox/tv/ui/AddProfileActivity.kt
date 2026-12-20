@@ -207,7 +207,6 @@ class AddProfileActivity : AppCompatActivity() {
             profile.username == old.username && profile.password == old.password && profile.m3uUrl == old.m3uUrl
         ) {
             if (profile.epgUrl != old.epgUrl) Repo.clearProfileCache(this, old.id)
-            else if (Repo.profileId == old.id) Repo.profile = profile // new name shows at once
             Prefs.updateProfile(profile)
             toast("Profile saved")
             finish()
